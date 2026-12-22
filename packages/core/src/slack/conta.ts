@@ -42,8 +42,10 @@ const chamarPorFetch: ChamarSlack = async (metodo, token, post) => {
 };
 
 export function equipesSlack(): EquipeSlack[] {
+	// Keychain indisponível lança: lista vazia pareceria "todos removidos".
+	const lista = lerSegredo("slack.equipes") ?? "[]";
 	try {
-		return JSON.parse(lerSegredo("slack.equipes") ?? "[]") as EquipeSlack[];
+		return JSON.parse(lista) as EquipeSlack[];
 	} catch {
 		return [];
 	}

@@ -742,7 +742,9 @@ function LinhaConta({
 					<span className="truncate text-paragraph-xs text-text-sub-600">
 						{[
 							c.detalhe && `${c.detalhe}.slack.com`,
-							textoSync(estado, c.sincronizadaEm, agora),
+							estado === "ok" && c.sincronizadaEm
+								? `em tempo real, conferido ${haQuanto(c.sincronizadaEm, agora)}`
+								: textoSync(estado, c.sincronizadaEm, agora),
 						]
 							.filter(Boolean)
 							.join(" · ")}

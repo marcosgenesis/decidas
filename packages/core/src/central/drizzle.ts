@@ -13,8 +13,6 @@ import {
 import type { Db } from "../db/index.ts";
 import {
 	acao,
-	conector,
-	contaConector,
 	conversaIgnorada,
 	evento,
 	pendencia,
@@ -29,12 +27,18 @@ import {
 	contaVisivel,
 	type RepoConectores,
 } from "./conectores.ts";
+import {
+	type ContaConector,
+	executarComando,
+	listarContas,
+} from "./estado-conector.ts";
 import { montarCentral, type RegistroPendencia } from "./memoria.ts";
 import type { ComandoPessoas, PessoasVM, RepoPessoas } from "./pessoas.ts";
 import {
 	type CentralVM,
 	type Comando,
 	type FalhaEnvioVM,
+	type FonteVM,
 	PendenciaNaoEncontrada,
 	type Preferencia,
 	type RepoCentral,
@@ -119,6 +123,28 @@ async function silenciar(
 					eq(conversaIgnorada.conversaId, conversaId),
 				),
 			);
+}
+
+/** Uma linha por Fonte, pro indicador do Trilho. */
+function resumirFontes(contas: ContaConector[]): FonteVM[] {
+	return FONTES.flatMap((fonte) => {
+		const suas = contas.filter((c) => c.fonte === fonte);
+		if (suas.length === 0) return [];
+		const ruins = suas.filter((c) => c.erro && !c.pausada);
+		const lidas = suas.flatMap((c) => c.lidoAte?.getTime() ?? []);
+		return {
+			fonte,
+			ativo: true,
+			ultimaSincronizacao: lidas.length
+				? new Date(Math.min(...lidas)).toISOString()
+				: null,
+			erro: ruins.length
+				? ruins
+						.map((c) => (fonte === "slack" ? `${c.nome}: ${c.erro}` : c.erro))
+						.join("; ")
+				: null,
+		};
+	});
 }
 
 /** Repositório da Central no Supabase. O worker executa as ações pendentes. */
@@ -242,15 +268,9 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 			}),
 		);
 
-		const fontes = await this.db.select().from(conector);
 		return montarCentral(registros, agora, {
 			demonstracao: false,
-			fontes: fontes.map((c) => ({
-				fonte: c.fonte,
-				ativo: c.ativo,
-				ultimaSincronizacao: c.ultimaSincronizacao?.toISOString() ?? null,
-				erro: c.ultimoErro,
-			})),
+			fontes: resumirFontes(await listarContas(this.db)),
 		});
 	}
 
@@ -301,9 +321,8 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 
 	async carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot">> {
 		const semana = new Date(agora.getTime() - 7 * 24 * 60 * 60 * 1000);
-		const [linhas, contas, contagens] = await Promise.all([
-			this.db.select().from(conector),
-			this.db.select().from(contaConector).orderBy(contaConector.criadoEm),
+		const [contas, contagens] = await Promise.all([
+			listarContas(this.db),
 			this.db
 				.select({
 					fonte: pendencia.fonte,
@@ -319,102 +338,44 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 			contagens.filter((c) => c.fonte === f).reduce((a, c) => a + c.n, 0);
 		const iso = (d: Date | null) => d?.toISOString() ?? null;
 		const conectores: ConectorVM[] = FONTES.map((fonte) => {
-			const c = linhas.find((l) => l.fonte === fonte);
+			const suas = contas.filter((c) => c.fonte === fonte);
+			const varias = fonte === "slack";
+			// Com várias contas, o estado aparece em cada uma.
+			const c = varias ? undefined : suas[0];
 			return {
 				fonte,
-				conectado: !!c,
-				conta: contaVisivel(fonte, c?.conta ?? null),
-				erro: c?.ultimoErro ?? null,
-				sincronizadoEm: iso(c?.ultimaSincronizacao ?? null),
-				pausado: c?.pausado ?? false,
+				conectado: suas.length > 0,
+				conta: contaVisivel(fonte, c?.contaId ?? null),
+				erro: c?.erro ?? null,
+				sincronizadoEm: iso(c?.lidoAte ?? null),
+				pausado: c?.pausada ?? false,
 				sincronizando: !!c?.sincronizarPedidoEm,
 				pendencias7d: total(fonte),
-				contas: contas
-					.filter((x) => x.fonte === fonte)
-					.map((x) => ({
-						id: x.contaId,
-						nome: x.nome,
-						detalhe: x.detalhe,
-						conectada: x.conectada,
-						erro: x.erro,
-						sincronizadaEm: iso(x.sincronizadaEm),
-						pausada: x.pausada,
-						sincronizando: !!x.sincronizarPedidoEm,
-						pendencias7d:
-							contagens.find((n) => n.fonte === fonte && n.conta === x.contaId)
-								?.n ?? 0,
-					})),
+				contas: (varias ? suas : []).map((x) => ({
+					id: x.contaId,
+					nome: x.nome ?? x.contaId,
+					detalhe: x.detalhe,
+					conectada: x.conectada,
+					erro: x.erro,
+					sincronizadaEm: iso(x.lidoAte),
+					pausada: x.pausada,
+					sincronizando: !!x.sincronizarPedidoEm,
+					pendencias7d:
+						contagens.find((n) => n.fonte === fonte && n.conta === x.contaId)
+							?.n ?? 0,
+				})),
 			};
 		});
 		return { conectores, agora: agora.toISOString(), demonstracao: false };
 	}
 
 	async idTelegram(): Promise<string | null> {
-		const [c] = await this.db
-			.select({ conta: conector.conta })
-			.from(conector)
-			.where(eq(conector.fonte, "telegram"));
-		return c?.conta ?? null;
+		const [c] = await listarContas(this.db, "telegram");
+		return c?.contaId ?? null;
 	}
 
-	async executarConector(cmd: ComandoConector, agora: Date): Promise<void> {
-		const daConta = (id: string) =>
-			and(eq(contaConector.fonte, cmd.fonte), eq(contaConector.contaId, id));
-		switch (cmd.tipo) {
-			case "sincronizar":
-				if (cmd.contaId)
-					await this.db
-						.update(contaConector)
-						.set({ sincronizarPedidoEm: agora })
-						.where(daConta(cmd.contaId));
-				else
-					await this.db
-						.update(conector)
-						.set({ sincronizarPedidoEm: agora })
-						.where(eq(conector.fonte, cmd.fonte));
-				return;
-			case "pausar":
-				// Ao retomar, pede uma leitura pra buscar o que chegou na pausa.
-				if (cmd.contaId)
-					await this.db
-						.update(contaConector)
-						.set({
-							pausada: cmd.pausado,
-							sincronizarPedidoEm: cmd.pausado ? null : agora,
-						})
-						.where(daConta(cmd.contaId));
-				else
-					await this.db
-						.update(conector)
-						.set({
-							pausado: cmd.pausado,
-							sincronizarPedidoEm: cmd.pausado ? null : agora,
-						})
-						.where(eq(conector.fonte, cmd.fonte));
-				return;
-			case "remover_conta":
-				await this.db.delete(contaConector).where(daConta(cmd.contaId));
-				return;
-			case "registrar_conta": {
-				const valores = {
-					nome: cmd.nome,
-					detalhe: cmd.detalhe,
-					conectada: false,
-					erro: null,
-					pausada: false,
-					// Reconectar: lê o que chegou enquanto o token estava ruim.
-					sincronizarPedidoEm: agora,
-				};
-				await this.db
-					.insert(contaConector)
-					.values({ fonte: cmd.fonte, contaId: cmd.contaId, ...valores })
-					.onConflictDoUpdate({
-						target: [contaConector.fonte, contaConector.contaId],
-						set: valores,
-					});
-				return;
-			}
-		}
+	executarConector(cmd: ComandoConector, agora: Date): Promise<void> {
+		return executarComando(this.db, cmd, agora);
 	}
 
 	async carregarPessoas(): Promise<PessoasVM> {

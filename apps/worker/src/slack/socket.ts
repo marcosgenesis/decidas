@@ -35,9 +35,9 @@ export class SocketSlack {
 	#ws: WebSocket | null = null;
 	#parado = false;
 	#tentativas = 0;
-	/** Último momento em que a conexão estava de pé (pra recuperar o que perdeu). */
-	conectadoDesde: Date | null = null;
-	caiuEm: Date | null = null;
+	/** Quantas vezes conectou: mudou, pode ter perdido mensagens no intervalo. */
+	conexoes = 0;
+	conectado = false;
 	/** Por que não conecta (ex.: token do app revogado). */
 	erro: string | null = null;
 
@@ -91,7 +91,8 @@ export class SocketSlack {
 				ws.send(JSON.stringify({ envelope_id: env.envelope_id }));
 			if (env.type === "hello") {
 				this.#tentativas = 0;
-				this.conectadoDesde = new Date();
+				this.conexoes++;
+				this.conectado = true;
 				this.erro = null;
 				log("slack.socket_conectado", { equipe: this.#nome });
 			} else if (env.type === "disconnect") {
@@ -108,8 +109,7 @@ export class SocketSlack {
 		ws.addEventListener("close", () => {
 			if (this.#ws !== ws) return;
 			this.#ws = null;
-			this.caiuEm = new Date();
-			this.conectadoDesde = null;
+			this.conectado = false;
 			void this.#reconectar();
 		});
 		ws.addEventListener("error", () => ws.close());

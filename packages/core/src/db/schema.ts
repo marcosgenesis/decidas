@@ -56,44 +56,42 @@ export const statusAcaoEnum = pgEnum("status_acao", [
 const criadoEm = () =>
 	timestamp("criado_em", { withTimezone: true }).notNull().defaultNow();
 
-/** Conector autenticado de uma Fonte e o cursor de leitura. Segredos ficam no Keychain. */
-export const conector = pgTable("conector", {
-	fonte: fonteEnum("fonte").primaryKey(),
-	conta: text("conta").notNull(),
-	ativo: boolean("ativo").notNull().default(true),
-	/** Último update do Telegram / historyId do Gmail processado. */
-	cursor: text("cursor"),
-	varreduraInicialEm: timestamp("varredura_inicial_em", { withTimezone: true }),
-	ultimaSincronizacao: timestamp("ultima_sincronizacao", {
-		withTimezone: true,
-	}),
-	ultimoErro: text("ultimo_erro"),
-	/** Pausado pela Central: o worker não lê até retomar. */
-	pausado: boolean("pausado").notNull().default(false),
-	/** A Central pediu "Sincronizar agora"; o worker limpa depois de ler. */
-	sincronizarPedidoEm: timestamp("sincronizar_pedido_em", {
-		withTimezone: true,
-	}),
-	criadoEm: criadoEm(),
-}).enableRLS();
-
 /**
- * Contas dentro de um Conector que tem várias (os workspaces do Slack).
- * O worker escreve o estado; a Central escreve `pausada` e o pedido.
+ * Uma linha por conta conectada (a conta do Telegram, a do Gmail, cada
+ * workspace do Slack). Só `central/estado-conector.ts` lê e escreve aqui.
+ * Segredos ficam no Keychain.
  */
-export const contaConector = pgTable(
-	"conta_conector",
+export const conector = pgTable(
+	"conector",
 	{
 		fonte: fonteEnum("fonte").notNull(),
+		/** Id do usuário no Telegram, e-mail no Gmail, team_id no Slack. */
 		contaId: text("conta_id").notNull(),
-		nome: text("nome").notNull(),
+		nome: text("nome"),
 		/** Ex.: domínio do workspace. */
 		detalhe: text("detalhe"),
 		conectada: boolean("conectada").notNull().default(false),
+		/** Problema atual; some quando uma leitura dá certo. */
 		erro: text("erro"),
-		sincronizadaEm: timestamp("sincronizada_em", { withTimezone: true }),
+		/** Só o usuário resolve (token ou login expirado). */
+		precisaDeVoce: boolean("precisa_de_voce").notNull().default(false),
+		/** O Bot já avisou desse problema. */
+		avisadoEm: timestamp("avisado_em", { withTimezone: true }),
+		/** Marcador da Fonte (ids por chat do Telegram, historyId do Gmail). */
+		cursor: text("cursor"),
+		/** Tudo até aqui foi lido e gravado; a próxima leitura parte daqui. */
+		lidoAte: timestamp("lido_ate", { withTimezone: true }),
+		varreduraInicialEm: timestamp("varredura_inicial_em", {
+			withTimezone: true,
+		}),
 		pausada: boolean("pausada").notNull().default(false),
+		/** A Central pediu "Sincronizar agora". */
 		sincronizarPedidoEm: timestamp("sincronizar_pedido_em", {
+			withTimezone: true,
+		}),
+		/** Leituras seguidas que falharam. */
+		falhas: integer("falhas").notNull().default(0),
+		proximaTentativaEm: timestamp("proxima_tentativa_em", {
 			withTimezone: true,
 		}),
 		criadoEm: criadoEm(),

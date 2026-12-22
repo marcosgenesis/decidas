@@ -1,6 +1,6 @@
 import type { MensagemRecebida } from "@decidas/core";
+import type { Leitura } from "@decidas/core/central/estado-conector";
 import type { Db } from "@decidas/core/db";
-import { tabelas as t } from "@decidas/core/db";
 import {
 	type ChatTg,
 	type CursorTg,
@@ -11,7 +11,6 @@ import {
 	normalizarTg,
 	separarIdMensagemTg,
 } from "@decidas/core/telegram";
-import { eq } from "drizzle-orm";
 import { Api, type TelegramClient } from "telegram";
 import { RPCError } from "telegram/errors/index.js";
 import type { Dialog } from "telegram/tl/custom/dialog.js";
@@ -21,8 +20,8 @@ import {
 	EnvioImpossivel,
 	EnvioNaoSaiu,
 } from "../acoes.ts";
-import { ingerir, type ResultadoIngestao } from "../ingestao.ts";
-import { log } from "../log.ts";
+import { LeitorContaUnica } from "../conta-unica.ts";
+import type { ResultadoIngestao } from "../ingestao.ts";
 import { lerSegredo } from "../segredos.ts";
 import { criarClienteTelegram } from "./cliente.ts";
 
@@ -33,6 +32,7 @@ import { criarClienteTelegram } from "./cliente.ts";
  * tudo desde a última sincronização — não depende de updates em tempo real.
  */
 
+const INTERVALO_MS = 60_000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 /** Folga para relógio/atraso de entrega entre ciclos. */
 const MARGEM_MS = 10 * 60 * 1000;
@@ -106,7 +106,12 @@ export interface Coleta {
 /** Lê os chats com novidade desde `desde`; não grava nada. */
 export async function coletar(
 	cliente: TelegramClient,
-	opcoes: { desde: Date; cursor: CursorTg; varredura: boolean; eu: string },
+	opcoes: {
+		desde: Date;
+		cursor: CursorTg;
+		ignorarRespondidas: boolean;
+		eu: string;
+	},
 ): Promise<Coleta> {
 	const cursor = { ...opcoes.cursor };
 	const mensagens: MensagemRecebida[] = [];
@@ -126,7 +131,7 @@ export async function coletar(
 
 		let lidas = await lerChat(cliente, d, opcoes.desde, ultimo);
 		cursor[chat.id] = Math.max(topo, ...lidas.map((m) => m.id));
-		if (opcoes.varredura) lidas = filtrarVarredura(lidas);
+		if (opcoes.ignorarRespondidas) lidas = filtrarVarredura(lidas);
 		for (const m of lidas) {
 			const n = normalizarTg(chat, m);
 			if (n) mensagens.push(n);
@@ -152,8 +157,18 @@ function comTempo<T>(p: Promise<T>, ms: number, oQue = "ciclo"): Promise<T> {
 export class ConectorTelegram implements Enviador {
 	cliente: TelegramClient | null = null;
 	eu: string | null = null;
-	/** Motivo pelo qual parou de tentar (sem sessão, sessão revogada). */
-	parado: string | null = null;
+	leitor = new LeitorContaUnica({
+		fonte: "telegram",
+		intervaloMs: INTERVALO_MS,
+		lerLogin: () => lerSegredo("telegram.sessao"),
+		identificar: async () => {
+			await comTempo(this.conectar(), TEMPO_MAX_ENVIO_MS, "conexão");
+			return this.eu as string;
+		},
+		buscar: (l) => comTempo(this.#buscar(l), TEMPO_MAX_CICLO_MS),
+		loginRecusado: (e) => SESSAO_INVALIDA.test(String(e)),
+		desconectar: () => this.descartarCliente(),
+	});
 
 	async conectar(): Promise<TelegramClient> {
 		if (this.cliente?.connected && this.eu) return this.cliente;
@@ -176,8 +191,8 @@ export class ConectorTelegram implements Enviador {
 		mensagemId: string,
 		texto: string,
 	): Promise<{ mensagemId: string }> {
-		if (this.parado)
-			throw new EnvioImpossivel(`Telegram desconectado (${this.parado})`);
+		if (this.leitor.parado)
+			throw new EnvioImpossivel("o login do Telegram expirou");
 		const { cliente, peer } = await antesDeEnviar(() =>
 			comTempo(
 				(async () => {
@@ -237,76 +252,21 @@ export class ConectorTelegram implements Enviador {
 		if (c) await c.destroy().catch(() => {});
 	}
 
-	/** Um ciclo de leitura → ingestão. Erros ficam no conector e no log. */
-	async ciclo(db: Db, agora = new Date()): Promise<ResultadoIngestao | null> {
-		if (this.parado) return null;
-		if (!lerSegredo("telegram.sessao")) {
-			this.parado = "sem-sessao";
-			log("telegram.sem_sessao", {
-				dica: "pnpm --filter @decidas/worker telegram:login",
-			});
-			return null;
-		}
-		try {
-			return await comTempo(this.#ciclo(db, agora), TEMPO_MAX_CICLO_MS);
-		} catch (e) {
-			const erro = e instanceof Error ? e.message : String(e);
-			log("telegram.erro", { erro: erro.slice(0, 300) });
-			await db
-				.update(t.conector)
-				.set({ ultimoErro: erro.slice(0, 500) })
-				.where(eq(t.conector.fonte, "telegram"))
-				.catch(() => {});
-			if (SESSAO_INVALIDA.test(erro)) {
-				this.parado = "sessao-invalida";
-				log("telegram.sessao_invalida", {
-					dica: "refaça o login: pnpm --filter @decidas/worker telegram:login",
-				});
-			}
-			await this.descartarCliente();
-			return null;
-		}
+	/** Um ciclo de leitura → ingestão, quando estiver na hora. */
+	ciclo(db: Db, agora = new Date()): Promise<ResultadoIngestao | null> {
+		return this.leitor.ciclo(db, agora);
 	}
 
-	async #ciclo(db: Db, agora: Date): Promise<ResultadoIngestao> {
+	async #buscar(leitura: Leitura) {
 		const cliente = await this.conectar();
-		const eu = this.eu as string;
-		const [linha] = await db
-			.select()
-			.from(t.conector)
-			.where(eq(t.conector.fonte, "telegram"));
-		const varredura = !linha?.varreduraInicialEm;
-		const desde = linha?.ultimaSincronizacao
-			? new Date(linha.ultimaSincronizacao.getTime() - MARGEM_MS)
-			: new Date(agora.getTime() - diasVarredura() * DIA_MS);
-
-		const coleta = await coletar(cliente, {
-			desde,
-			cursor: lerCursorTg(linha?.cursor),
-			varredura,
-			eu,
+		const { mensagens, cursor } = await coletar(cliente, {
+			desde: leitura.desde
+				? new Date(leitura.desde.getTime() - MARGEM_MS)
+				: new Date(leitura.inicio.getTime() - diasVarredura() * DIA_MS),
+			cursor: lerCursorTg(leitura.cursor),
+			ignorarRespondidas: leitura.ignorarRespondidas,
+			eu: this.eu as string,
 		});
-		const r = await ingerir(db, "telegram", coleta.mensagens, {
-			imediata: varredura,
-		});
-
-		const estado = {
-			conta: eu,
-			cursor: JSON.stringify(coleta.cursor),
-			ultimaSincronizacao: agora,
-			varreduraInicialEm: linha?.varreduraInicialEm ?? agora,
-			ultimoErro: null,
-		};
-		await db
-			.insert(t.conector)
-			.values({ fonte: "telegram", ...estado })
-			.onConflictDoUpdate({ target: t.conector.fonte, set: estado });
-
-		if (varredura || coleta.chatsLidos > 0)
-			log(varredura ? "telegram.varredura_inicial" : "telegram.ciclo", {
-				chats: coleta.chatsLidos,
-				...r,
-			});
-		return r;
+		return { mensagens, cursor: JSON.stringify(cursor) };
 	}
 }

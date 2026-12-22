@@ -10,6 +10,7 @@ import {
 	type MensagemBot,
 	mereceAlerta,
 	montarCartao,
+	montarContaParada,
 	montarResumo,
 	resumoDaVez,
 } from "@decidas/core/bot";
@@ -19,6 +20,10 @@ import {
 	type PendenciaVM,
 } from "@decidas/core/central";
 import { RepoDrizzle } from "@decidas/core/central/drizzle";
+import {
+	contasParaAvisar,
+	marcarAvisada,
+} from "@decidas/core/central/estado-conector";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -139,11 +144,8 @@ export class BotDecidas {
 
 	async obterDono(): Promise<number | null> {
 		if (this.dono) return this.dono;
-		const [c] = await this.db
-			.select({ conta: t.conector.conta })
-			.from(t.conector)
-			.where(eq(t.conector.fonte, "telegram"));
-		this.dono = c ? Number(c.conta) : null;
+		const id = await this.repo.idTelegram();
+		this.dono = id ? Number(id) : null;
 		return this.dono;
 	}
 
@@ -318,6 +320,16 @@ export class BotDecidas {
 			}, ms).unref();
 		};
 		agendar(ATRASO_ENVIO_MS + 2000);
+	}
+
+	/** Avisa uma vez quando uma Fonte parou e só você resolve. */
+	async cicloContasParadas(agora = new Date()) {
+		if (horarioSilencioso(agora)) return;
+		for (const c of await contasParaAvisar(this.db)) {
+			await this.enviar(montarContaParada(c.fonte, c.nome, c.erro));
+			await marcarAvisada(this.db, c);
+			log("bot.conta_parada", { fonte: c.fonte });
+		}
 	}
 
 	/** Manda o Resumo do horário da vez, uma vez só (resumo_envio). */

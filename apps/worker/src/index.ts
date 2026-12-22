@@ -1,6 +1,5 @@
-import { criarDb, tabelas as t } from "@decidas/core/db";
+import { criarDb } from "@decidas/core/db";
 import { TriadorClaudeCode } from "@decidas/core/triagem";
-import { and, eq, lte } from "drizzle-orm";
 import { cicloAcoes } from "./acoes.ts";
 import { BotDecidas } from "./bot.ts";
 import { ConectorGmail } from "./gmail/conector.ts";
@@ -17,8 +16,6 @@ import { cicloTriagem } from "./triagem.ts";
  */
 
 const TICK_MS = 30_000;
-const INTERVALO_TELEGRAM_MS = 60_000;
-const INTERVALO_GMAIL_MS = 2 * 60_000;
 /** Respostas têm laço próprio: não esperam a triagem (que pode levar 1 min). */
 const TICK_ACOES_MS = 5_000;
 
@@ -40,8 +37,6 @@ else
 		dica: "pnpm --filter @decidas/worker telegram:criar-bot",
 	});
 
-let ultimoTelegram = 0;
-let ultimoGmail = 0;
 let parando = false;
 let ocupado = false;
 let enviando = false;
@@ -58,64 +53,17 @@ async function etapa(nome: string, f: () => Promise<unknown>) {
 	}
 }
 
-/**
- * Lê uma Fonte no intervalo dela, ou antes se a Central pediu
- * "Sincronizar agora". Pausada pela Central, não lê.
- */
-async function lerFonte(
-	fonte: "telegram" | "gmail",
-	ultimo: number,
-	intervalo: number,
-	ciclo: () => Promise<unknown>,
-): Promise<number> {
-	const [c] = await db
-		.select({
-			pausado: t.conector.pausado,
-			pedido: t.conector.sincronizarPedidoEm,
-		})
-		.from(t.conector)
-		.where(eq(t.conector.fonte, fonte));
-	if (c?.pausado) return ultimo;
-	if (!c?.pedido && Date.now() - ultimo < intervalo) return ultimo;
-	await etapa(fonte, ciclo);
-	if (c?.pedido)
-		await db
-			.update(t.conector)
-			.set({ sincronizarPedidoEm: null })
-			.where(
-				and(
-					eq(t.conector.fonte, fonte),
-					// +1 ms: o banco guarda microssegundos, o Date só milissegundos.
-					lte(t.conector.sincronizarPedidoEm, new Date(c.pedido.getTime() + 1)),
-				),
-			);
-	return Date.now();
-}
-
 async function tick() {
 	if (ocupado || parando) return;
 	ocupado = true;
 	try {
-		await etapa("telegram", async () => {
-			ultimoTelegram = await lerFonte(
-				"telegram",
-				ultimoTelegram,
-				INTERVALO_TELEGRAM_MS,
-				() => telegram.ciclo(db),
-			);
-		});
-		await etapa("gmail", async () => {
-			ultimoGmail = await lerFonte(
-				"gmail",
-				ultimoGmail,
-				INTERVALO_GMAIL_MS,
-				() => gmail.ciclo(db),
-			);
-		});
-		// Slack chega pelo Socket Mode; o ciclo só descarrega o que chegou.
+		// Cada Conector sabe quando ler, se está pausado e o que ficou pra trás.
+		await etapa("telegram", () => telegram.ciclo(db));
+		await etapa("gmail", () => gmail.ciclo(db));
 		await etapa("slack", () => slack.ciclo(db));
 		await etapa("triagem", () => cicloTriagem(db, triador));
 		if (bot) {
+			await etapa("avisos", () => bot.cicloContasParadas());
 			await etapa("alertas", () => bot.cicloAlertas());
 			await etapa("resumo", () => bot.cicloResumo());
 		}

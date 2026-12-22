@@ -1,6 +1,6 @@
 import { HORARIOS_RESUMO } from "../agenda.ts";
 import type { CentralVM, PendenciaVM } from "../central/tipos.ts";
-import type { StatusAcao } from "../dominio.ts";
+import type { StatusAcao, TipoFonte } from "../dominio.ts";
 import { haQuanto, nomeFonte, rotuloPrazo } from "../formato.ts";
 
 /*
@@ -234,6 +234,24 @@ export function montarCartao(
 				botaoSilenciar(p.id, p.silenciada),
 			],
 		],
+	};
+}
+
+/** Uma Fonte parou de ser lida e só o usuário resolve. */
+export function montarContaParada(
+	fonte: TipoFonte,
+	nome: string | null,
+	motivo: string | null,
+): MensagemBot {
+	const qual = nome ? `${nomeFonte(fonte)} (${nome})` : nomeFonte(fonte);
+	return {
+		html: [
+			`⚠️ <b>Parei de ler o ${escaparHtml(qual)}</b>`,
+			...(motivo ? [`${escaparHtml(motivo)}.`] : []),
+			"",
+			"Abra Conectores na Central, no Mac, pra reconectar. Quando voltar, eu leio o que ficou pra trás.",
+		].join("\n"),
+		botoes: [],
 	};
 }
 

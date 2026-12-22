@@ -18,7 +18,7 @@ const inicio = Date.now();
 const coleta = await coletar(cliente, {
 	desde: new Date(Date.now() - dias * 24 * 60 * 60 * 1000),
 	cursor: {},
-	varredura: true,
+	ignorarRespondidas: true,
 	eu,
 });
 

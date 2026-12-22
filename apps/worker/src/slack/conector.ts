@@ -1,4 +1,16 @@
 import type { MensagemRecebida } from "@decidas/core";
+import {
+	abrirConta,
+	type Conexao,
+	concluirLeitura,
+	falharLeitura,
+	gravarAoVivo,
+	informarConexao,
+	type Leitura,
+	leituraDevida,
+	listarContas,
+	type Problema,
+} from "@decidas/core/central/estado-conector";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import {
@@ -17,7 +29,7 @@ import {
 	type TipoCanalSlack,
 } from "@decidas/core/slack";
 import { equipesSlack } from "@decidas/core/slack/conta";
-import { and, eq, gt, like, lte } from "drizzle-orm";
+import { and, eq, gt, like } from "drizzle-orm";
 import {
 	type Enviador,
 	EnvioImpossivel,
@@ -27,7 +39,12 @@ import {
 import { ingerir } from "../ingestao.ts";
 import { log } from "../log.ts";
 import { lerSegredo } from "../segredos.ts";
-import { ApiSlack, ErroSlack, SessaoSlackInvalida } from "./api.ts";
+import {
+	ApiSlack,
+	ERROS_DE_SESSAO,
+	ErroSlack,
+	SessaoSlackInvalida,
+} from "./api.ts";
 import { type EventoSlack, SocketSlack } from "./socket.ts";
 
 /*
@@ -44,9 +61,28 @@ const LIMITE_SLACK = new Set(["ratelimited", "rate_limited", "http_429"]);
 /** O Slack avisa que, nesses erros, parte da operação pode ter acontecido. */
 const DUVIDOSO_SLACK =
 	/^(http_(?!4)|internal_error|fatal_error|service_unavailable|request_timeout)/;
-const MAX_POR_CONVERSA = 400;
-/** Queda menor que isso não precisa de recuperação (o Slack reenvia). */
-const QUEDA_TOLERADA_MS = 60_000;
+const MAX_POR_CONVERSA = 2000;
+const MAX_POR_CONVERSA_VARREDURA = 400;
+/**
+ * O tempo real pode perder mensagem sem avisar; de tempos em tempos o Conector
+ * relê e confere. Sem conexão em tempo real, é a leitura que traz tudo.
+ */
+const INTERVALO_CONFERIR_MS = 30 * 60_000;
+const INTERVALO_SEM_CONEXAO_MS = 5 * 60_000;
+/** Ciclo parado por mais que isso: o Mac dormiu, e a conexão pode ter caído. */
+const DORMIU_MS = 3 * 60_000;
+/** A busca do Slack demora um pouco pra indexar. */
+const MARGEM_MS = 15 * 60_000;
+/** Conversas que não dá mais pra ler: pula, em vez de repetir a leitura toda. */
+const SEM_ACESSO = new Set([
+	"channel_not_found",
+	"not_in_channel",
+	"thread_not_found",
+	"no_permission",
+	"access_denied",
+	"channel_is_limited_access",
+	"method_not_supported_for_channel_type",
+]);
 
 const diasVarredura = () =>
 	Number(process.env.DECIDAS_VARREDURA_DIAS ?? 14) || 14;
@@ -67,12 +103,6 @@ interface InfoCanal {
 	nome?: string;
 	/** Na DM, a outra pessoa. */
 	usuario?: string;
-}
-
-interface EstadoEquipe {
-	varredura?: string;
-	/** DMs com movimento recente: as únicas lidas na recuperação. */
-	ims?: string[];
 }
 
 interface CanalApi {
@@ -116,6 +146,13 @@ const fioDoLink = (link?: string) =>
 const diaAntes = (d: Date) =>
 	new Date(d.getTime() - DIA_MS).toISOString().slice(0, 10);
 
+const semAcesso = (e: unknown) =>
+	e instanceof ErroSlack && SEM_ACESSO.has(e.codigo);
+const vaziaSeSemAcesso = (e: unknown): Crua[] => {
+	if (semAcesso(e)) return [];
+	throw e;
+};
+
 class Equipe {
 	equipe: EquipeSlack;
 	api: ApiSlack;
@@ -124,26 +161,41 @@ class Equipe {
 	canais = new Map<string, InfoCanal>();
 	fios = new Set<string>();
 	fiosNovos = new Map<string, Date>();
-	ims = new Set<string>();
 	buffer: MensagemRecebida[] = [];
 	processando = new Set<Promise<void>>();
 	trabalho: Promise<void> | null = null;
-	recuperadoAte: Date | null = null;
-	/** Fim da Varredura, guardado aqui até ir pro cursor no banco. */
-	varreduraEm: string | null = null;
+	/** Conexão cujo intervalo anterior já foi lido. */
+	conexaoConferida = 0;
 
 	tokenUsuario: string;
 	tokenApp: string;
 	/** Token do usuário recusado: fica parado até trocar o token. */
 	erro: string | null = null;
-	/** Fim da última leitura feita a pedido (vai pra sincronizada_em). */
-	lidoEm: Date | null = null;
 
 	constructor(equipe: EquipeSlack, tokenUsuario: string, tokenApp: string) {
 		this.equipe = equipe;
 		this.tokenUsuario = tokenUsuario;
 		this.tokenApp = tokenApp;
 		this.api = new ApiSlack(tokenUsuario);
+	}
+
+	get alvo() {
+		return { fonte: "slack" as const, contaId: this.equipe.id };
+	}
+
+	get conexao(): Conexao {
+		const conectada = !!this.socket?.conectado && !this.erro;
+		return { conectada, problema: this.#problema() };
+	}
+
+	/** O que há de errado com os tokens ou com a conexão em tempo real. */
+	#problema(): Problema | null {
+		if (this.erro) return { motivo: this.erro, precisaDeVoce: true };
+		const erro = this.socket?.erro;
+		if (!erro) return null;
+		return ERROS_DE_SESSAO.has(erro)
+			? { motivo: legivel(erro), precisaDeVoce: true }
+			: { motivo: "Sem conexão com o Slack", precisaDeVoce: false };
 	}
 
 	async nome(usuario: string): Promise<string> {
@@ -184,7 +236,7 @@ class Equipe {
 				usuario: r.channel.user,
 			};
 		} catch (e) {
-			if (e instanceof SessaoSlackInvalida) throw e;
+			if (!semAcesso(e)) throw e;
 		}
 		this.canais.set(id, info);
 		return info;
@@ -228,7 +280,6 @@ class Equipe {
 		const nomes: Record<string, string> = {};
 		for (const [, id] of m.texto.matchAll(/<@([UW][A-Z0-9]+)>/g))
 			if (id) nomes[id] = await this.nome(id);
-		if (m.tipoCanal === "im" || m.tipoCanal === "mpim") this.ims.add(m.canal);
 		return normalizarSlack(m, this.equipe, {
 			nomes,
 			participo:
@@ -263,65 +314,58 @@ class Equipe {
 	}
 
 	/** Busca paginada (search.messages), limitada. */
-	async buscar(q: string, paginas = 3): Promise<Resultado[]> {
+	async buscar(q: string, paginas: number): Promise<Resultado[]> {
 		const r: Resultado[] = [];
 		for (let page = 1; page <= paginas; page++) {
 			const res = await this.api.chamar<{
 				messages: { matches: Resultado[]; paging?: { pages?: number } };
 			}>("search.messages", { query: q, count: 100, page, sort: "timestamp" });
 			r.push(...res.messages.matches);
-			if (page >= (res.messages.paging?.pages ?? 1)) break;
+			const total = res.messages.paging?.pages ?? 1;
+			if (page >= total) break;
+			if (page === paginas)
+				log("slack.busca_cortada", { equipe: this.equipe.nome, total });
 		}
 		return r;
 	}
 
-	/** Lê DMs, menções e threads seus desde `desde`. `ims`: só essas DMs (recuperação). */
-	async ler(desde: Date, ims?: string[]): Promise<MensagemRecebida[]> {
+	/** Lê DMs, menções e threads seus desde `desde`. Falha se alguma parte falhar. */
+	async ler(desde: Date, varredura: boolean): Promise<MensagemRecebida[]> {
+		const paginas = varredura ? 3 : 10;
+		const maximo = varredura ? MAX_POR_CONVERSA_VARREDURA : MAX_POR_CONVERSA;
 		const oldest = (desde.getTime() / 1000).toFixed(6);
 		const cruas: { c: Crua; tipo?: string }[] = [];
 		const eu = this.equipe.eu;
 
 		// 1. DMs e grupos de DM.
-		let dms: CanalApi[];
-		if (ims) {
-			dms = ims.map((id) => ({ id }));
-		} else {
-			dms = await this.api.paginar<CanalApi>(
-				"users.conversations",
-				"channels",
-				{
-					types: "im,mpim",
-					exclude_archived: "true",
-					limit: 200,
-				},
-			);
-			for (const d of dms)
-				this.canais.set(d.id, {
-					tipo: d.is_mpim ? "mpim" : "im",
-					nome: d.name,
-					usuario: d.user,
-				});
-		}
+		const dms = await this.api.paginar<CanalApi>(
+			"users.conversations",
+			"channels",
+			{ types: "im,mpim", exclude_archived: "true", limit: 200 },
+		);
+		for (const d of dms)
+			this.canais.set(d.id, {
+				tipo: d.is_mpim ? "mpim" : "im",
+				nome: d.name,
+				usuario: d.user,
+			});
 		await emParalelo(dms, PARALELO, async (d) => {
 			const ms = await this.api
 				.paginar<Crua>(
 					"conversations.history",
 					"messages",
 					{ channel: d.id, oldest, limit: 200 },
-					MAX_POR_CONVERSA,
+					maximo,
 				)
-				.catch((e) => {
-					if (e instanceof SessaoSlackInvalida) throw e;
-					return [] as Crua[];
-				});
+				.catch(vaziaSeSemAcesso);
 			for (const m of ms) cruas.push({ c: { ...m, channel: d.id } });
 		});
 
 		// 2. Menções em canais e 3. threads em que você escreveu.
 		const depois = diaAntes(desde);
 		const [mencoes, minhas] = await Promise.all([
-			this.buscar(`<@${eu}> after:${depois}`),
-			this.buscar(`from:<@${eu}> after:${depois}`),
+			this.buscar(`<@${eu}> after:${depois}`, paginas),
+			this.buscar(`from:<@${eu}> after:${depois}`, paginas),
 		]);
 		const fios = new Map<string, { canal: CanalApi; fio: string }>();
 		for (const r of [...mencoes, ...minhas]) {
@@ -355,27 +399,29 @@ class Equipe {
 			if (Number(fio) * 1000 > desde.getTime() - diasVarredura() * DIA_MS)
 				fios.set(k, { canal: { id: canal }, fio });
 		}
-		await emParalelo(
-			[...fios.values()].slice(0, MAX_FIOS),
-			PARALELO,
-			async (f) => {
-				const ms = await this.api
-					.paginar<Crua>(
-						"conversations.replies",
-						"messages",
-						{ channel: f.canal.id, ts: f.fio, oldest, limit: 200 },
-						MAX_POR_CONVERSA,
-					)
-					.catch((e) => {
-						if (e instanceof SessaoSlackInvalida) throw e;
-						return [] as Crua[];
-					});
-				for (const m of ms)
-					cruas.push({
-						c: { ...m, channel: f.canal.id, thread_ts: m.thread_ts ?? f.fio },
-					});
-			},
+		// Muitos: os threads mais novos primeiro.
+		const recentes = [...fios.values()].sort(
+			(a, b) => Number(b.fio) - Number(a.fio),
 		);
+		if (recentes.length > MAX_FIOS)
+			log("slack.threads_cortados", {
+				equipe: this.equipe.nome,
+				total: recentes.length,
+			});
+		await emParalelo(recentes.slice(0, MAX_FIOS), PARALELO, async (f) => {
+			const ms = await this.api
+				.paginar<Crua>(
+					"conversations.replies",
+					"messages",
+					{ channel: f.canal.id, ts: f.fio, oldest, limit: 200 },
+					maximo,
+				)
+				.catch(vaziaSeSemAcesso);
+			for (const m of ms)
+				cruas.push({
+					c: { ...m, channel: f.canal.id, thread_ts: m.thread_ts ?? f.fio },
+				});
+		});
 
 		// Ordem cronológica: as suas mensagens marcam os threads antes das respostas.
 		cruas.sort((a, b) => Number(a.c.ts) - Number(b.c.ts));
@@ -405,7 +451,7 @@ const legivel = (codigo: string) => ERRO_LEGIVEL[codigo] ?? codigo;
 
 export class ConectorSlack implements Enviador {
 	#equipes = new Map<string, Equipe>();
-	#avisouSemEquipe = false;
+	#ultimoCiclo: Date | null = null;
 
 	/**
 	 * Relê os workspaces do Keychain a cada ciclo: liga os novos, desliga os
@@ -435,9 +481,13 @@ export class ConectorSlack implements Enviador {
 			const e = new Equipe(info, usuario, app);
 			if (atual) {
 				e.fios = atual.fios;
-				e.ims = atual.ims;
-				e.varreduraEm = atual.varreduraEm;
+				e.fiosNovos = atual.fiosNovos;
+				e.buffer = atual.buffer;
 			} else {
+				await abrirConta(db, e.alvo, {
+					nome: info.nome,
+					detalhe: info.dominio,
+				});
 				const fios = await db
 					.select()
 					.from(t.fioParticipado)
@@ -461,211 +511,110 @@ export class ConectorSlack implements Enviador {
 	}
 
 	async ciclo(db: Db, agora = new Date()) {
+		const dormiu =
+			!!this.#ultimoCiclo &&
+			agora.getTime() - this.#ultimoCiclo.getTime() > DORMIU_MS;
+		this.#ultimoCiclo = agora;
 		await this.#sincronizarEquipes(db);
-		if (this.#equipes.size === 0) {
-			if (!this.#avisouSemEquipe)
-				log("slack.sem_equipes", {
-					dica: "Conecte um workspace na Central, em Conectores",
-				});
-			this.#avisouSemEquipe = true;
-			await db.delete(t.conector).where(eq(t.conector.fonte, "slack"));
-			return;
-		}
-		this.#avisouSemEquipe = false;
-		const [[linha], contas] = await Promise.all([
-			db.select().from(t.conector).where(eq(t.conector.fonte, "slack")),
-			db
-				.select()
-				.from(t.contaConector)
-				.where(eq(t.contaConector.fonte, "slack")),
-		]);
-		const cursor = JSON.parse(linha?.cursor ?? "{}") as Record<
-			string,
-			EstadoEquipe
-		>;
-		for (const e of this.#equipes.values()) cursor[e.equipe.id] ??= {};
+		const contas = await listarContas(db, "slack");
 
 		for (const e of this.#equipes.values()) {
-			const estado = cursor[e.equipe.id] as EstadoEquipe;
+			// Sem linha: a Central acabou de remover este workspace.
 			const conta = contas.find((c) => c.contaId === e.equipe.id);
-			for (const id of estado.ims ?? []) e.ims.add(id);
-			if (e.varreduraEm) estado.varredura ??= e.varreduraEm;
-			if (e.erro || e.trabalho) continue;
-
-			if (!estado.varredura) {
-				// Varredura pode levar minutos: roda por fora do tick.
-				const pedido = conta?.sincronizarPedidoEm ?? null;
-				e.trabalho = this.#trabalho(db, e, "varredura", async () => {
-					const desde = new Date(agora.getTime() - diasVarredura() * DIA_MS);
-					const ms = filtrarVarreduraSlack(await e.ler(desde));
-					const r = await ingerir(db, "slack", ms, { imediata: true });
-					e.varreduraEm = new Date().toISOString();
-					e.lidoEm = new Date();
-					await this.#atenderPedido(db, e, pedido);
-					log("slack.varredura_inicial", {
-						equipe: e.equipe.nome,
-						lidas: ms.length,
-						...r,
-					});
-				});
-				continue;
-			}
-
-			if (conta?.pausada) {
-				// Pausado: o que chega é descartado; ao retomar, a Central pede leitura.
-				e.buffer.splice(0);
-				continue;
-			}
-
-			if (conta?.sincronizarPedidoEm) {
-				const pedido = conta.sincronizarPedidoEm;
-				const desde = new Date(
-					(conta.sincronizadaEm?.getTime() ?? agora.getTime() - DIA_MS) -
-						5 * 60_000,
-				);
-				e.trabalho = this.#trabalho(db, e, "sincronizar", async () => {
-					const ms = await e.ler(desde, [...e.ims]);
-					const r = await ingerir(db, "slack", ms);
-					e.lidoEm = new Date();
-					await this.#atenderPedido(db, e, pedido);
-					log("slack.sincronizado", {
-						equipe: e.equipe.nome,
-						desde: desde.toISOString(),
-						...r,
-					});
-				});
-				continue;
-			}
+			if (!conta) continue;
+			if (dormiu) e.conexaoConferida = -1;
+			await this.#descarregar(db, e);
 
 			const s = e.socket;
-			if (
-				s?.caiuEm &&
-				s.conectadoDesde &&
-				s.conectadoDesde.getTime() - s.caiuEm.getTime() > QUEDA_TOLERADA_MS &&
-				(!e.recuperadoAte || e.recuperadoAte < s.conectadoDesde)
-			) {
-				const desde = new Date(s.caiuEm.getTime() - 5 * 60_000);
-				const ate = s.conectadoDesde;
-				e.trabalho = this.#trabalho(db, e, "recuperacao", async () => {
-					const ms = await e.ler(desde, [...e.ims]);
-					const r = await ingerir(db, "slack", ms);
-					e.recuperadoAte = ate;
-					log("slack.recuperado", {
-						equipe: e.equipe.nome,
-						desde: desde.toISOString(),
-						...r,
-					});
+			const { conectada } = e.conexao;
+			await informarConexao(db, e.alvo, e.conexao);
+			if (e.trabalho || (e.erro && !conta.sincronizarPedidoEm)) continue;
+			const leitura = leituraDevida(
+				conta,
+				{
+					intervaloMs: conectada
+						? INTERVALO_CONFERIR_MS
+						: INTERVALO_SEM_CONEXAO_MS,
+					jaPrecisa: conectada && s?.conexoes !== e.conexaoConferida,
+				},
+				agora,
+			);
+			// Pode levar minutos: roda por fora do ciclo.
+			if (leitura)
+				e.trabalho = this.#ler(db, e, leitura).finally(() => {
+					e.trabalho = null;
 				});
-			}
-		}
-
-		// Mensagens que chegaram pelo Socket Mode.
-		const novas: MensagemRecebida[] = [];
-		for (const e of this.#equipes.values()) {
-			await Promise.allSettled([...e.processando]);
-			const pausada = contas.find((c) => c.contaId === e.equipe.id)?.pausada;
-			const chegaram = e.buffer.splice(0);
-			if (!pausada) novas.push(...chegaram);
-		}
-		if (novas.length) {
-			const r = await ingerir(db, "slack", novas);
-			log("slack.ciclo", { lidas: novas.length, ...r });
 		}
 		await this.#salvarFios(db);
-		await this.#salvarContas(db, contas, agora);
-
-		for (const e of this.#equipes.values())
-			(cursor[e.equipe.id] as EstadoEquipe).ims = [...e.ims].slice(-200);
-		const equipes = [...this.#equipes.values()];
-		const fora = equipes.filter((e) => e.erro || !e.socket?.conectadoDesde);
-		const valores = {
-			conta: equipes.map((e) => e.equipe.nome).join(", "),
-			cursor: JSON.stringify(cursor),
-			ultimaSincronizacao: agora,
-			varreduraInicialEm: linha?.varreduraInicialEm ?? agora,
-			ativo: fora.length < equipes.length,
-			ultimoErro: fora.length
-				? `Sem conexão com ${fora.map((e) => e.equipe.nome).join(", ")}`
-				: null,
-		};
-		await db
-			.insert(t.conector)
-			.values({ fonte: "slack", ...valores })
-			.onConflictDoUpdate({ target: t.conector.fonte, set: valores });
 	}
 
-	/** Estado de cada workspace pra tela Conectores (pausa e pedido são da Central). */
-	async #salvarContas(
-		db: Db,
-		contas: (typeof t.contaConector.$inferSelect)[],
-		agora: Date,
-	) {
-		for (const e of this.#equipes.values()) {
-			const conta = contas.find((c) => c.contaId === e.equipe.id);
-			const conectada = !e.erro && !!e.socket?.conectadoDesde;
-			const emDia = conectada && !conta?.pausada && !conta?.sincronizarPedidoEm;
-			const valores = {
-				nome: e.equipe.nome,
-				detalhe: e.equipe.dominio,
-				conectada,
-				erro: e.erro ?? (e.socket?.erro ? legivel(e.socket.erro) : null),
-				sincronizadaEm: emDia
-					? agora
-					: (e.lidoEm ?? conta?.sincronizadaEm ?? null),
-			};
-			await db
-				.insert(t.contaConector)
-				.values({ fonte: "slack", contaId: e.equipe.id, ...valores })
-				.onConflictDoUpdate({
-					target: [t.contaConector.fonte, t.contaConector.contaId],
-					set: valores,
-				});
-			e.lidoEm = null;
-		}
+	/** Grava o que chegou em tempo real; se o banco falhar, fica pro próximo ciclo. */
+	async #descarregar(db: Db, e: Equipe) {
+		await Promise.allSettled([...e.processando]);
+		const lote = [...e.buffer];
+		if (lote.length === 0) return;
+		const r = await gravarAoVivo(db, e.alvo, (tx) =>
+			ingerir(tx, "slack", lote),
+		);
+		e.buffer.splice(0, lote.length);
+		if (r) log("slack.ciclo", { equipe: e.equipe.nome, ...r });
 	}
 
-	/** Limpa o "Sincronizar agora" atendido, se a Central não pediu de novo depois. */
-	async #atenderPedido(db: Db, e: Equipe, pedido: Date | null) {
-		if (!pedido) return;
-		await db
-			.update(t.contaConector)
-			.set({ sincronizarPedidoEm: null })
-			.where(
-				and(
-					eq(t.contaConector.fonte, "slack"),
-					eq(t.contaConector.contaId, e.equipe.id),
-					// +1 ms: o banco guarda microssegundos, o Date só milissegundos.
-					lte(
-						t.contaConector.sincronizarPedidoEm,
-						new Date(pedido.getTime() + 1),
+	/** Lê desde o último ponto gravado. */
+	async #ler(db: Db, e: Equipe, leitura: Leitura) {
+		const conexao = e.socket?.conexoes ?? 0;
+		const { varredura, desde, varreduraEm, ignorarRespondidas, inicio } =
+			leitura;
+		const partida = desde
+			? new Date(
+					Math.max(desde.getTime() - MARGEM_MS, varreduraEm?.getTime() ?? 0),
+				)
+			: new Date(inicio.getTime() - diasVarredura() * DIA_MS);
+		try {
+			const lidas = await e.ler(partida, varredura);
+			const voltou = e.erro !== null;
+			e.erro = null;
+			if (voltou) void e.socket?.iniciar();
+			const r = await concluirLeitura(
+				db,
+				leitura,
+				{ conexao: e.conexao },
+				(tx) =>
+					ingerir(
+						tx,
+						"slack",
+						ignorarRespondidas ? filtrarVarreduraSlack(lidas) : lidas,
+						{
+							imediata: varredura,
+						},
 					),
-				),
 			);
-	}
-
-	#trabalho(db: Db, e: Equipe, nome: string, f: () => Promise<void>) {
-		return f()
-			.catch(async (erro) => {
-				const msg = erro instanceof Error ? erro.message : String(erro);
-				log("slack.erro", {
-					equipe: e.equipe.nome,
-					etapa: nome,
-					erro: msg.slice(0, 300),
-				});
-				await db
-					.update(t.conector)
-					.set({ ultimoErro: `${e.equipe.nome}: ${msg}`.slice(0, 500) })
-					.where(eq(t.conector.fonte, "slack"))
-					.catch(() => {});
-				// Token do usuário inválido: para até a Central trocar o token.
-				if (erro instanceof SessaoSlackInvalida) {
-					e.erro = legivel(erro.codigo);
-					e.socket?.parar();
-				}
-			})
-			.finally(() => {
-				e.trabalho = null;
-			});
+			e.conexaoConferida = conexao;
+			log(
+				!r
+					? "slack.leitura_descartada"
+					: varredura
+						? "slack.varredura_inicial"
+						: "slack.lido",
+				{ equipe: e.equipe.nome, desde: partida.toISOString(), ...r },
+			);
+		} catch (erro) {
+			const msg = erro instanceof Error ? erro.message : String(erro);
+			log("slack.erro", { equipe: e.equipe.nome, erro: msg.slice(0, 300) });
+			// Token do usuário inválido: para até a Central trocar o token.
+			if (erro instanceof SessaoSlackInvalida) {
+				e.erro = legivel(erro.codigo);
+				e.socket?.parar();
+			}
+			await falharLeitura(
+				db,
+				leitura,
+				e.erro
+					? { motivo: e.erro, precisaDeVoce: true }
+					: { motivo: `Não consegui ler: ${msg}`, precisaDeVoce: false },
+				new Date(),
+			).catch(() => {});
+		}
 	}
 
 	async #salvarFios(db: Db) {

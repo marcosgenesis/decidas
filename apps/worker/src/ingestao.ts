@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { MensagemRecebida, TipoFonte } from "@decidas/core";
+import type { Tx } from "@decidas/core/central/vida";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import { prefiltrar } from "@decidas/core/triagem";
@@ -31,7 +32,7 @@ function partes<T>(xs: T[], n: number): T[][] {
 }
 
 /** Contatos VIP da Fonte (identificador na Fonte). */
-export async function contatosVip(db: Db, fonte: TipoFonte) {
+export async function contatosVip(db: Db | Tx, fonte: TipoFonte) {
 	const linhas = await db
 		.select({ id: t.pessoaContato.identificador })
 		.from(t.pessoaContato)
@@ -41,7 +42,7 @@ export async function contatosVip(db: Db, fonte: TipoFonte) {
 }
 
 export async function ingerir(
-	db: Db,
+	db: Db | Tx,
 	fonte: TipoFonte,
 	mensagens: MensagemRecebida[],
 	/** Varredura Inicial: não espera a janela do lote para triar. */

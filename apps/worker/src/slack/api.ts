@@ -7,8 +7,9 @@ import { log } from "../log.ts";
 
 const BASE = "https://slack.com/api/";
 const MAX_TENTATIVAS = 5;
-const TEMPO_MAX_POST_MS = 30_000;
-const ERROS_DE_SESSAO = new Set([
+const TEMPO_MAX_MS = 30_000;
+/** Token inválido, revogado ou sem permissão: só trocando o token. */
+export const ERROS_DE_SESSAO = new Set([
 	"invalid_auth",
 	"not_authed",
 	"token_revoked",
@@ -57,10 +58,11 @@ export class ApiSlack {
 							"Content-Type": "application/json; charset=utf-8",
 						},
 						body: JSON.stringify(params),
-						signal: AbortSignal.timeout(TEMPO_MAX_POST_MS),
+						signal: AbortSignal.timeout(TEMPO_MAX_MS),
 					})
 				: await fetch(`${BASE}${metodo}?${new URLSearchParams(limpos)}`, {
 						headers: { Authorization: `Bearer ${this.#token}` },
+						signal: AbortSignal.timeout(TEMPO_MAX_MS),
 					});
 			if (r.status === 429 && tentativa < MAX_TENTATIVAS) {
 				const espera = Number(r.headers.get("retry-after") ?? 5) * 1000;
