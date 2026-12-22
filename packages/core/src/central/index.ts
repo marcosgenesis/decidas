@@ -1,3 +1,4 @@
+export * from "./conectores.ts";
 export * from "./demo.ts";
 export * from "./memoria.ts";
 export * from "./pessoas.ts";

@@ -26,6 +26,7 @@ import {
 import type { IconSvgElement } from "@hugeicons/react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { cn } from "#/lib/cn";
+import { COR_FONTE } from "#/lib/fonte";
 import {
 	haQuanto,
 	metaAdiamento,
@@ -195,7 +196,9 @@ export function CartaoPendencia(props: CartaoProps) {
 										? "Reativar esta conversa"
 										: p.fonte === "gmail"
 											? "Silenciar esta thread"
-											: "Silenciar esta conversa"}
+											: p.fonte === "slack" && p.emGrupo
+												? "Silenciar este canal"
+												: "Silenciar esta conversa"}
 								</Menu.Item>
 							</Menu.Content>
 						</Menu.Portal>
@@ -215,7 +218,7 @@ export function CartaoPendencia(props: CartaoProps) {
 							<span
 								className={cn(
 									"inline-block size-1.5 shrink-0 rounded-full",
-									p.fonte === "telegram" ? "bg-telegram" : "bg-gmail",
+									COR_FONTE[p.fonte],
 								)}
 							/>
 							{fonte}

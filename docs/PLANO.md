@@ -104,10 +104,13 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - [x] "Marcar como VIP" e "Silenciar esta conversa" no cartão (menu ⋯) e no Bot.
 - [x] Descartes como exemplos negativos no prompt de triagem (últimos 15).
 
-### Fase 7 — Registro no Obsidian
-- [ ] Escrita: cada Pendência resolvida gera uma linha na nota da Pessoa (`Decidas/Pessoas/<nome>.md`) e na nota do dia (`Decidas/Diário/AAAA-MM-DD.md`), com link de volta pra Fonte. Só acrescenta, nunca reescreve o que o usuário editou.
-- [ ] Leitura: a nota da Pessoa entra como contexto na triagem e nos rascunhos.
-- Em aberto pra quando chegar aqui: usar um vault existente (pasta `Decidas/`) ou um vault próprio; Obsidian Sync pra acesso no celular.
+### Fase 7 — Slack (vários workspaces)
+- [x] Um app interno por workspace, criado pelo manifest, em Socket Mode e com token de usuário (ADR 0005). Conecta pela Central (Conectores › Adicionar workspace); os tokens vão só pro Keychain.
+- [x] Entram na triagem: DMs e grupos de DM, menções em canais e respostas em threads de que você participou.
+- [x] Varredura Inicial de 14 dias: histórico das DMs, busca das menções e threads em que você escreveu.
+- [ ] Resposta no mesmo thread (ou na DM), como você. Cartão mostra o workspace e abre a mensagem no Slack.
+- [x] Tela Conectores (variante A · Lista): estado de cada Fonte e workspace, Pendências em 7 dias, Sincronizar agora, Pausar/Retomar, Remover e Trocar tokens do workspace, teste do Bot. A Central só pede; o worker obedece (`conector.pausado`/`sincronizar_pedido_em`, tabela `conta_conector`).
+- Linear, Jira e Obsidian ficaram de fora por decisão do usuário (21/12/2026).
 
 ## Riscos abertos
 - Limites da assinatura podem não aguentar o volume → medir na Fase 0; plano B é triar só DMs.

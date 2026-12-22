@@ -1,3 +1,4 @@
+import type { TipoFonte } from "@decidas/core";
 import type {
 	CandidatoVipVM,
 	ComandoPessoas,
@@ -22,6 +23,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Botao } from "#/components/ui/botao";
 import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
+import { COR_FONTE } from "#/lib/fonte";
 import { haQuanto, nomeFonte } from "#/lib/formato";
 import { obterSessao, sair } from "#/server/auth";
 import {
@@ -351,12 +353,12 @@ function Vazio({ children }: { children: React.ReactNode }) {
 	);
 }
 
-function PontoFonte({ fonte }: { fonte: "telegram" | "gmail" }) {
+function PontoFonte({ fonte }: { fonte: TipoFonte }) {
 	return (
 		<span
 			className={cn(
 				"inline-block size-1.5 shrink-0 rounded-full",
-				fonte === "telegram" ? "bg-telegram" : "bg-gmail",
+				COR_FONTE[fonte],
 			)}
 		/>
 	);
@@ -366,7 +368,7 @@ function Contato({
 	fonte,
 	identificador,
 }: {
-	fonte: "telegram" | "gmail";
+	fonte: TipoFonte;
 	identificador: string;
 }) {
 	return (
@@ -375,7 +377,7 @@ function Contato({
 			className="inline-flex h-6 items-center gap-1.5 rounded-md bg-bg-white-0 px-2 text-label-xs text-text-sub-600 ring-1 ring-inset ring-stroke-soft-200"
 		>
 			<PontoFonte fonte={fonte} />
-			{identificador}
+			{rotuloContato(fonte, identificador)}
 		</span>
 	);
 }
@@ -482,7 +484,7 @@ function BuscaCandidato({
 								<span className="flex min-w-0 flex-1 flex-col">
 									<span className="truncate text-paragraph-sm">{c.nome}</span>
 									<span className="truncate text-paragraph-xs text-text-soft-400">
-										{c.contatoId}
+										{rotuloContato(c.fonte, c.contatoId)}
 									</span>
 								</span>
 								<span className="flex shrink-0 items-center gap-1 text-paragraph-xs text-text-soft-400">
@@ -507,3 +509,7 @@ function BuscaCandidato({
 function mensagemDe(e: unknown): string {
 	return e instanceof Error ? e.message : "Erro inesperado";
 }
+
+/** No Slack o identificador é equipe:usuário (ids internos): mostra só a Fonte. */
+const rotuloContato = (fonte: TipoFonte, id: string) =>
+	fonte === "slack" ? "Slack" : id;

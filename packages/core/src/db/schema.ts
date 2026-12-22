@@ -20,7 +20,7 @@ import {
  * lê e escreve; a chave anônima não acessa nada.
  */
 
-export const fonteEnum = pgEnum("fonte", ["telegram", "gmail"]);
+export const fonteEnum = pgEnum("fonte", ["telegram", "gmail", "slack"]);
 export const tipoPendenciaEnum = pgEnum("tipo_pendencia", [
 	"pedido",
 	"decisao",
@@ -63,8 +63,38 @@ export const conector = pgTable("conector", {
 		withTimezone: true,
 	}),
 	ultimoErro: text("ultimo_erro"),
+	/** Pausado pela Central: o worker não lê até retomar. */
+	pausado: boolean("pausado").notNull().default(false),
+	/** A Central pediu "Sincronizar agora"; o worker limpa depois de ler. */
+	sincronizarPedidoEm: timestamp("sincronizar_pedido_em", {
+		withTimezone: true,
+	}),
 	criadoEm: criadoEm(),
 }).enableRLS();
+
+/**
+ * Contas dentro de um Conector que tem várias (os workspaces do Slack).
+ * O worker escreve o estado; a Central escreve `pausada` e o pedido.
+ */
+export const contaConector = pgTable(
+	"conta_conector",
+	{
+		fonte: fonteEnum("fonte").notNull(),
+		contaId: text("conta_id").notNull(),
+		nome: text("nome").notNull(),
+		/** Ex.: domínio do workspace. */
+		detalhe: text("detalhe"),
+		conectada: boolean("conectada").notNull().default(false),
+		erro: text("erro"),
+		sincronizadaEm: timestamp("sincronizada_em", { withTimezone: true }),
+		pausada: boolean("pausada").notNull().default(false),
+		sincronizarPedidoEm: timestamp("sincronizar_pedido_em", {
+			withTimezone: true,
+		}),
+		criadoEm: criadoEm(),
+	},
+	(t) => [primaryKey({ columns: [t.fonte, t.contaId] })],
+).enableRLS();
 
 export const pessoa = pgTable("pessoa", {
 	id: uuid("id").primaryKey().defaultRandom(),
@@ -131,6 +161,8 @@ export const pendencia = pgTable(
 		/** Id do remetente na Fonte (ou do interlocutor, nas Promessas). Para marcar VIP. */
 		contatoId: text("contato_id"),
 		emGrupo: boolean("em_grupo").notNull().default(false),
+		/** Link direto pra mensagem (Slack); nas outras Fontes é montado pelos ids. */
+		link: text("link"),
 		canal: text("canal"),
 		pessoaId: uuid("pessoa_id").references(() => pessoa.id, {
 			onDelete: "set null",
@@ -209,6 +241,18 @@ export const filaTriagem = pgTable(
 		criadoEm: criadoEm(),
 	},
 	(t) => [uniqueIndex("fila_mensagem_uq").on(t.fonte, t.mensagemId)],
+).enableRLS();
+
+/** Threads em que o usuário escreveu: respostas novas nelas entram na triagem (Slack). */
+export const fioParticipado = pgTable(
+	"fio_participado",
+	{
+		fonte: fonteEnum("fonte").notNull(),
+		conversaId: text("conversa_id").notNull(),
+		fio: text("fio").notNull(),
+		ultimaEm: timestamp("ultima_em", { withTimezone: true }).notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.fonte, t.conversaId, t.fio] })],
 ).enableRLS();
 
 export const resumoEnvio = pgTable("resumo_envio", {

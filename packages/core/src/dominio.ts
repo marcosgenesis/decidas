@@ -2,7 +2,8 @@
  * Tipos do domínio do Decidas. Vocabulário em CONTEXT.md.
  */
 
-export type TipoFonte = "telegram" | "gmail";
+export const FONTES = ["telegram", "gmail", "slack"] as const;
+export type TipoFonte = (typeof FONTES)[number];
 
 export type TipoPendencia = "pedido" | "decisao" | "promessa";
 
@@ -61,7 +62,9 @@ export interface MensagemRecebida {
 	enviadaEm: Date;
 	texto: string;
 	assunto?: string;
-	/** Conversa em grupo (Telegram) ou lista de e-mail. */
+	/** Link direto pra mensagem na Fonte, quando ela não dá pra montar só com os ids. */
+	link?: string;
+	/** Conversa em grupo (Telegram), canal (Slack) ou lista de e-mail. */
 	emGrupo: boolean;
 	/** O usuário foi mencionado ou respondido diretamente. */
 	mencionaUsuario: boolean;

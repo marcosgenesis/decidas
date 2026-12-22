@@ -3,6 +3,12 @@ import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
 import { ordenarPendencias } from "../prioridade.ts";
 import { linkTelegram } from "../telegram/index.ts";
 import type {
+	ComandoConector,
+	ConectoresVM,
+	ConectorVM,
+	RepoConectores,
+} from "./conectores.ts";
+import type {
 	ComandoPessoas,
 	ContatoVM,
 	PessoasVM,
@@ -41,6 +47,8 @@ export interface RegistroPendencia {
 	rascunhos: string[];
 	respostaSuspeita: string | null;
 	falhaEnvio?: string | null;
+	/** Link guardado na criação (Slack); senão é montado pelos ids. */
+	link?: string | null;
 	/** Id de quem enviou (ou do interlocutor) na Fonte. */
 	contatoId?: string | null;
 	emGrupo?: boolean;
@@ -53,7 +61,9 @@ export function linkDaFonte(
 	fonte: TipoFonte,
 	conversaId: string,
 	mensagemId: string,
-): string {
+): string | null {
+	// Slack precisa do domínio do workspace: o link vem guardado na Pendência.
+	if (fonte === "slack") return null;
 	if (fonte === "gmail")
 		return `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(conversaId)}`;
 	return linkTelegram(conversaId, mensagemId);
@@ -82,7 +92,7 @@ export function paraVM(r: RegistroPendencia): PendenciaVM {
 		rascunhos: r.rascunhos,
 		respostaSuspeita: r.respostaSuspeita,
 		falhaEnvio: r.falhaEnvio ?? null,
-		link: linkDaFonte(r.fonte, r.conversaId, r.mensagemId),
+		link: r.link ?? linkDaFonte(r.fonte, r.conversaId, r.mensagemId),
 		podeVip: !!r.contatoId,
 		emGrupo: r.emGrupo ?? false,
 		silenciada: r.silenciada ?? false,
@@ -155,8 +165,9 @@ interface PessoaMemoria {
 	contatos: ContatoVM[];
 }
 
-export class RepoMemoria implements RepoCentral, RepoPessoas {
+export class RepoMemoria implements RepoCentral, RepoPessoas, RepoConectores {
 	private readonly acoes = new Map<string, AcaoMemoria>();
+	private conectores: ConectorVM[] | null = null;
 	private seq = 0;
 
 	private readonly registros: RegistroPendencia[];
@@ -194,23 +205,133 @@ export class RepoMemoria implements RepoCentral, RepoPessoas {
 	}
 
 	async carregar(agora: Date): Promise<CentralVM> {
+		const cs = this.obterConectores(agora);
 		return montarCentral(this.registros, agora, {
 			demonstracao: this.demonstracao,
-			fontes: [
-				{
-					fonte: "telegram",
-					ativo: true,
-					ultimaSincronizacao: agora.toISOString(),
-					erro: null,
-				},
-				{
-					fonte: "gmail",
-					ativo: true,
-					ultimaSincronizacao: agora.toISOString(),
-					erro: null,
-				},
-			],
+			fontes: cs.map((c) => ({
+				fonte: c.fonte,
+				ativo: !c.pausado,
+				ultimaSincronizacao: c.sincronizadoEm,
+				erro:
+					c.erro ??
+					(c.contas.some((x) => x.erro)
+						? `Problema em ${c.contas.filter((x) => x.erro).length} workspace`
+						: null),
+			})),
 		});
+	}
+
+	private obterConectores(agora: Date): ConectorVM[] {
+		if (this.conectores) return this.conectores;
+		const ha = (min: number) =>
+			new Date(agora.getTime() - min * 60_000).toISOString();
+		const conta = (fonte: TipoFonte) =>
+			this.registros.filter((r) => r.fonte === fonte).length;
+		const base = {
+			conectado: true,
+			erro: null,
+			pausado: false,
+			sincronizando: false,
+			contas: [],
+		};
+		this.conectores = [
+			{
+				...base,
+				fonte: "telegram",
+				conta: null,
+				sincronizadoEm: ha(0),
+				pendencias7d: conta("telegram"),
+			},
+			{
+				...base,
+				fonte: "gmail",
+				conta: "voce@gmail.com",
+				sincronizadoEm: ha(1),
+				pendencias7d: conta("gmail"),
+			},
+			{
+				...base,
+				fonte: "slack",
+				conta: null,
+				sincronizadoEm: ha(0),
+				pendencias7d: 30,
+				contas: [
+					{
+						id: "T0DEMO1",
+						nome: "Acme · Produto",
+						detalhe: "acme-produto",
+						conectada: true,
+						erro: null,
+						sincronizadaEm: ha(0),
+						pausada: false,
+						sincronizando: false,
+						pendencias7d: 26,
+					},
+					{
+						id: "T0DEMO2",
+						nome: "Lumen Tech",
+						detalhe: "lumentech",
+						conectada: false,
+						erro: "O token foi revogado no Slack",
+						sincronizadaEm: ha(180),
+						pausada: false,
+						sincronizando: false,
+						pendencias7d: 4,
+					},
+				],
+			},
+		];
+		return this.conectores;
+	}
+
+	async carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot">> {
+		return {
+			conectores: structuredClone(this.obterConectores(agora)),
+			agora: agora.toISOString(),
+			demonstracao: this.demonstracao,
+		};
+	}
+
+	async idTelegram(): Promise<string | null> {
+		return null;
+	}
+
+	async executarConector(cmd: ComandoConector, agora: Date): Promise<void> {
+		const c = this.obterConectores(agora).find((x) => x.fonte === cmd.fonte);
+		if (!c) throw new Error(`Conector ${cmd.fonte} não existe`);
+		const conta = cmd.contaId
+			? c.contas.find((x) => x.id === cmd.contaId)
+			: undefined;
+		switch (cmd.tipo) {
+			case "sincronizar":
+				// Na demonstração a leitura é instantânea.
+				if (conta) conta.sincronizadaEm = agora.toISOString();
+				else c.sincronizadoEm = agora.toISOString();
+				return;
+			case "pausar":
+				if (conta) conta.pausada = cmd.pausado;
+				else c.pausado = cmd.pausado;
+				return;
+			case "remover_conta":
+				c.contas = c.contas.filter((x) => x.id !== cmd.contaId);
+				return;
+			case "registrar_conta":
+				c.contas = [
+					...c.contas.filter((x) => x.id !== cmd.contaId),
+					{
+						id: cmd.contaId,
+						nome: cmd.nome,
+						detalhe: cmd.detalhe,
+						conectada: true,
+						erro: null,
+						sincronizadaEm: agora.toISOString(),
+						pausada: false,
+						sincronizando: false,
+						pendencias7d: conta?.pendencias7d ?? 0,
+					},
+				];
+				return;
+		}
 	}
 
 	async executar(cmd: Comando, agora: Date): Promise<ResultadoComando> {

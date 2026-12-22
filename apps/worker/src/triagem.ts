@@ -149,6 +149,7 @@ export async function cicloTriagem(
 						) ?? null,
 					contatoId: contato(n.mensagem) ?? null,
 					emGrupo: n.mensagem.emGrupo,
+					link: n.mensagem.link ?? null,
 					canal: n.mensagem.assunto ?? null,
 					prazo: n.prazo,
 					rascunhos: n.rascunhos,

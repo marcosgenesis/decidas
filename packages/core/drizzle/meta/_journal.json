@@ -15,6 +15,20 @@
 			"when": 1797899572277,
 			"tag": "0001_pendencia_contato",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1797901936415,
+			"tag": "0002_slack",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "7",
+			"when": 1797903847115,
+			"tag": "0003_conectores",
+			"breakpoints": true
 		}
 	]
 }

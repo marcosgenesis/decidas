@@ -16,8 +16,13 @@ const SEMANA_LONGA = [
 	"Sábado",
 ];
 
-export const nomeFonte = (f: TipoFonte) =>
-	f === "telegram" ? "Telegram" : "Gmail";
+const NOME_FONTE: Record<TipoFonte, string> = {
+	telegram: "Telegram",
+	gmail: "Gmail",
+	slack: "Slack",
+};
+
+export const nomeFonte = (f: TipoFonte) => NOME_FONTE[f];
 
 const hora = (d: Date) =>
 	`${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;

@@ -7,7 +7,7 @@ Central pessoal (single-user) que reúne, de várias fontes de mensagens e traba
 ### Entrada
 
 **Fonte**:
-Um canal externo de onde chegam mensagens ou itens de trabalho (ex.: Telegram, e-mail, Linear).
+Um canal externo de onde chegam mensagens ou itens de trabalho (ex.: Telegram, e-mail, Slack).
 _Avoid_: Integração, canal, entrada
 
 **Conector**:

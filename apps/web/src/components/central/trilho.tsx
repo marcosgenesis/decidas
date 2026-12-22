@@ -3,6 +3,7 @@ import {
 	CheckmarkCircle02Icon,
 	Clock01Icon,
 	Logout01Icon,
+	PlugSocketIcon,
 	RefreshIcon,
 	Settings02Icon,
 	StarIcon,
@@ -26,7 +27,7 @@ function Item({
 }: {
 	onClick?: () => void;
 	/** Rota: vira link em vez de botão. */
-	para?: "/" | "/pessoas";
+	para?: "/" | "/pessoas" | "/conectores";
 	icone: IconSvgElement;
 	rotulo: string;
 	ativo?: boolean;
@@ -87,7 +88,7 @@ export function Trilho({
 	onSair,
 	pagina = "foco",
 }: {
-	pagina?: "foco" | "pessoas";
+	pagina?: "foco" | "pessoas" | "conectores";
 	naFila: number;
 	adiadas: number;
 	fontes: FonteVM[];
@@ -119,9 +120,15 @@ export function Trilho({
 					para="/pessoas"
 					ativo={pagina === "pessoas"}
 				/>
+				<Item
+					icone={PlugSocketIcon}
+					rotulo="Conectores"
+					para="/conectores"
+					ativo={pagina === "conectores"}
+				/>
 			</nav>
 			<div className="mt-auto flex flex-col gap-2">
-				<Item icone={RefreshIcon} rotulo={sync}>
+				<Item icone={RefreshIcon} rotulo={sync} para="/conectores">
 					<span
 						className={cn(
 							"absolute right-[9px] top-[9px] size-2 rounded-full shadow-[0_0_0_2px_#fff]",
