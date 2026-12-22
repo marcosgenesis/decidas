@@ -33,6 +33,9 @@ const pend = (o: Partial<PendenciaVM> = {}): PendenciaVM => ({
 	respostaSuspeita: null,
 	falhaEnvio: null,
 	link: null,
+	podeVip: true,
+	emGrupo: false,
+	silenciada: false,
 	...o,
 });
 
@@ -72,6 +75,10 @@ describe("códigos dos botões", () => {
 			{ tipo: "descartar", pendenciaId: ID },
 			{ tipo: "responder", pendenciaId: ID, rascunho: 2 },
 			{ tipo: "desfazer", acaoId: ID },
+			{ tipo: "vip", pendenciaId: ID, ativo: true },
+			{ tipo: "vip", pendenciaId: ID, ativo: false },
+			{ tipo: "silenciar", pendenciaId: ID, ativo: true },
+			{ tipo: "silenciar", pendenciaId: ID, ativo: false },
 		] as const) {
 			const c = codificarAcao(a);
 			expect(c.length).toBeLessThanOrEqual(64);
@@ -108,11 +115,26 @@ describe("cartão e Alerta", () => {
 		const c = montarCartao(pend(), seg(13), { alerta: true });
 		expect(c.html.startsWith("⚡ ")).toBe(true);
 		expect(c.html).toContain("2. Só consigo na quinta");
-		expect(c.botoes).toHaveLength(3);
+		expect(c.botoes).toHaveLength(4);
+		expect(c.botoes[3]?.map((b) => decodificarAcao(b.dados)?.tipo)).toEqual([
+			"vip",
+			"silenciar",
+		]);
 		expect(decodificarAcao(c.botoes[1]?.[0]?.dados ?? "")).toEqual({
 			tipo: "responder",
 			pendenciaId: ID,
 			rascunho: 1,
+		});
+	});
+
+	it("sem contato não oferece VIP; botões refletem o estado", () => {
+		const c = montarCartao(pend({ podeVip: false, silenciada: true }), seg(13));
+		const ultima = c.botoes.at(-1) ?? [];
+		expect(ultima).toHaveLength(1);
+		expect(decodificarAcao(ultima[0]?.dados ?? "")).toEqual({
+			tipo: "silenciar",
+			pendenciaId: ID,
+			ativo: false,
 		});
 	});
 

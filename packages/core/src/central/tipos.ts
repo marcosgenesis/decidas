@@ -28,6 +28,11 @@ export interface PendenciaVM {
 	falhaEnvio: string | null;
 	/** Link para abrir a conversa na Fonte, quando dá. */
 	link: string | null;
+	/** Sabemos quem é a pessoa na Fonte: dá pra marcá-la como VIP. */
+	podeVip: boolean;
+	emGrupo: boolean;
+	/** A conversa de origem está silenciada (novas mensagens não viram Pendência). */
+	silenciada: boolean;
 }
 
 export interface FonteVM {
@@ -62,6 +67,11 @@ export type Comando =
 	| { tipo: "confirmar_resolucao"; pendenciaId: string }
 	| { tipo: "reabrir"; pendenciaId: string };
 
+/** Preferências tomadas a partir de uma Pendência; valem para as próximas mensagens. */
+export type Preferencia =
+	| { tipo: "vip"; pendenciaId: string; ativo: boolean }
+	| { tipo: "silenciar"; pendenciaId: string; ativo: boolean };
+
 export interface ResultadoComando {
 	acaoId: string;
 	/** Até quando dá pra Desfazer sem efeito na Fonte. */
@@ -76,6 +86,15 @@ export interface RepoCentral {
 	executar(cmd: Comando, agora: Date): Promise<ResultadoComando>;
 	/** Volta a Pendência ao estado anterior; falha se a resposta já saiu. */
 	desfazer(acaoId: string, agora: Date): Promise<void>;
+	/** Marca a pessoa como VIP ou silencia a conversa; devolve o nome do alvo. */
+	preferir(pref: Preferencia): Promise<{ alvo: string }>;
+}
+
+export class SemContato extends Error {
+	constructor() {
+		super("Não sei quem é essa pessoa na Fonte");
+		this.name = "SemContato";
+	}
 }
 
 export class AcaoNaoDesfeita extends Error {

@@ -1,4 +1,9 @@
-import type { CentralVM, Comando, PendenciaVM } from "@decidas/core/central";
+import type {
+	CentralVM,
+	Comando,
+	PendenciaVM,
+	Preferencia,
+} from "@decidas/core/central";
 import {
 	ArrowMoveDownRightIcon,
 	CheckmarkCircle02Icon,
@@ -15,7 +20,7 @@ import { Icone } from "#/components/ui/icone";
 import { Progresso } from "#/components/ui/progresso";
 import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
 import { obterSessao, sair } from "#/server/auth";
-import { agir, carregarCentral, desfazer } from "#/server/central";
+import { agir, carregarCentral, desfazer, preferir } from "#/server/central";
 
 export const Route = createFileRoute("/")({
 	beforeLoad: async () => {
@@ -113,6 +118,51 @@ function Foco() {
 			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
 		} finally {
 			mostrar(cmd.pendenciaId);
+			setOcupado(false);
+		}
+	}
+
+	/** VIP e Silenciar não tiram o cartão da tela; o Desfazer inverte. */
+	async function aplicarPreferencia(pref: Preferencia) {
+		setOcupado(true);
+		try {
+			const { alvo } = await preferir({ data: pref });
+			const nome = pref.tipo === "vip" ? alvo : `“${alvo}”`;
+			avisar({
+				titulo:
+					pref.tipo === "vip"
+						? pref.ativo
+							? `${nome} agora é VIP`
+							: `${nome} não é mais VIP`
+						: pref.ativo
+							? `${nome} silenciada`
+							: `${nome} reativada`,
+				descricao:
+					pref.tipo === "vip"
+						? pref.ativo
+							? "Pendências dela vão pro topo e chegam como Alerta no Telegram."
+							: undefined
+						: pref.ativo
+							? "Mensagens novas dessa conversa não viram Pendência."
+							: undefined,
+				desfazer: async () => {
+					setAviso(null);
+					try {
+						await preferir({ data: { ...pref, ativo: !pref.ativo } });
+						await router.invalidate();
+					} catch (e) {
+						avisar({
+							titulo: "Não deu pra desfazer",
+							descricao: mensagemDe(e),
+							erro: true,
+						});
+					}
+				},
+			});
+			await router.invalidate();
+		} catch (e) {
+			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
+		} finally {
 			setOcupado(false);
 		}
 	}
@@ -255,6 +305,20 @@ function Foco() {
 								onAdiar={acoes.adiar}
 								onFeito={acoes.feito}
 								onDescartar={acoes.descartar}
+								onVip={(ativo) =>
+									aplicarPreferencia({
+										tipo: "vip",
+										pendenciaId: atual.id,
+										ativo,
+									})
+								}
+								onSilenciar={(ativo) =>
+									aplicarPreferencia({
+										tipo: "silenciar",
+										pendenciaId: atual.id,
+										ativo,
+									})
+								}
 							/>
 							{proxima && (
 								<p className="m-0 flex items-center gap-2 px-1 text-paragraph-sm text-text-sub-600">

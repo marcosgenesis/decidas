@@ -99,9 +99,10 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - [x] Pré-filtro de e-mail automático (categorias do Gmail, List-Unsubscribe, Auto-Submitted, Precedence, remetentes no-reply/notificações).
 
 ### Fase 6 — Acabamento
-- [ ] Varredura Inicial de 14 dias ao conectar uma Fonte.
-- [ ] Tela de Pessoas VIP (e-mail + Telegram) e grupos ignorados.
-- [ ] Descartes como exemplos negativos no prompt de triagem.
+- [x] Varredura Inicial de 14 dias ao conectar uma Fonte.
+- [x] Tela "Pessoas e conversas" (`/pessoas`): VIPs e conversas silenciadas, em abas.
+- [x] "Marcar como VIP" e "Silenciar esta conversa" no cartão (menu ⋯) e no Bot.
+- [x] Descartes como exemplos negativos no prompt de triagem (últimos 15).
 
 ### Fase 7 — Registro no Obsidian
 - [ ] Escrita: cada Pendência resolvida gera uma linha na nota da Pessoa (`Decidas/Pessoas/<nome>.md`) e na nota do dia (`Decidas/Diário/AAAA-MM-DD.md`), com link de volta pra Fonte. Só acrescenta, nunca reescreve o que o usuário editou.

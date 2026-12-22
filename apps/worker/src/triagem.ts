@@ -15,6 +15,8 @@ import { log } from "./log.ts";
 export const INTERVALO_LOTE_MS = 10 * 60 * 1000;
 const TAMANHO_LOTE = 30;
 const MAX_TENTATIVAS = 5;
+/** Descartes recentes viram exemplos negativos no prompt. */
+const EXEMPLOS_DESCARTADOS = 15;
 /** Sem horário de reset conhecido, tenta de novo depois disso. */
 const ESPERA_LIMITE_MS = 30 * 60 * 1000;
 
@@ -75,6 +77,12 @@ export async function cicloTriagem(
 		pessoa: p.nome ?? p.remetente,
 		conversa: chave(p.fonte, p.conversaId),
 	}));
+	const descartadas = await db
+		.select({ titulo: t.pendencia.titulo, trecho: t.pendencia.trecho })
+		.from(t.pendencia)
+		.where(eq(t.pendencia.status, "descartada"))
+		.orderBy(sql`${t.pendencia.resolvidaEm} desc nulls last`)
+		.limit(EXEMPLOS_DESCARTADOS);
 	const mensagens = fila.map(reviver);
 	const ids = fila.map((f) => f.id);
 
@@ -83,6 +91,7 @@ export async function cicloTriagem(
 		resultado = await triador.triar({
 			referencia: agora,
 			pendenciasAbertas,
+			descartadas,
 			mensagens,
 		});
 	} catch (e) {
@@ -138,6 +147,8 @@ export async function cicloTriagem(
 						pessoas.get(
 							chave(n.mensagem.origem.fonte, contato(n.mensagem) ?? ""),
 						) ?? null,
+					contatoId: contato(n.mensagem) ?? null,
+					emGrupo: n.mensagem.emGrupo,
 					canal: n.mensagem.assunto ?? null,
 					prazo: n.prazo,
 					rascunhos: n.rascunhos,

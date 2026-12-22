@@ -1,4 +1,4 @@
-import type { RepoCentral } from "@decidas/core/central";
+import type { RepoCentral, RepoPessoas } from "@decidas/core/central";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { exigeLogin } from "./auth";
@@ -8,9 +8,10 @@ import { exigeLogin } from "./auth";
  * demonstração em memória (somem ao reiniciar o servidor).
  */
 
-let repo: Promise<RepoCentral> | undefined;
+type Repo = RepoCentral & RepoPessoas;
+let repo: Promise<Repo> | undefined;
 
-function obterRepo(): Promise<RepoCentral> {
+function obterRepo(): Promise<Repo> {
 	repo ??= (async () => {
 		if (process.env.DATABASE_URL) {
 			const [{ criarDb }, { RepoDrizzle }] = await Promise.all([
@@ -55,9 +56,54 @@ export const agir = createServerFn({ method: "POST" })
 	.validator(comandoSchema)
 	.handler(async ({ data }) => (await obterRepo()).executar(data, new Date()));
 
+export const preferir = createServerFn({ method: "POST" })
+	.middleware([exigeLogin])
+	.validator(
+		z.object({
+			tipo: z.enum(["vip", "silenciar"]),
+			pendenciaId: id,
+			ativo: z.boolean(),
+		}),
+	)
+	.handler(async ({ data }) => (await obterRepo()).preferir(data));
+
 export const desfazer = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(z.object({ acaoId: id }))
 	.handler(async ({ data }) =>
 		(await obterRepo()).desfazer(data.acaoId, new Date()),
 	);
+
+export const carregarPessoas = createServerFn({ method: "GET" })
+	.middleware([exigeLogin])
+	.handler(async () => (await obterRepo()).carregarPessoas());
+
+const fonte = z.enum(["telegram", "gmail"]);
+const texto = z.string().trim().min(1).max(300);
+
+export const agirPessoas = createServerFn({ method: "POST" })
+	.middleware([exigeLogin])
+	.validator(
+		z.discriminatedUnion("tipo", [
+			z.object({
+				tipo: z.literal("vip_contato"),
+				fonte,
+				contatoId: texto,
+				nome: texto,
+				vip: z.boolean().optional(),
+			}),
+			z.object({
+				tipo: z.literal("vip_pessoa"),
+				pessoaId: id,
+				vip: z.boolean(),
+			}),
+			z.object({
+				tipo: z.literal("silenciar"),
+				fonte,
+				conversaId: texto,
+				nome: texto,
+				ativo: z.boolean(),
+			}),
+		]),
+	)
+	.handler(async ({ data }) => (await obterRepo()).executarPessoas(data));

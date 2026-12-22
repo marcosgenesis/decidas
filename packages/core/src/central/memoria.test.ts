@@ -94,4 +94,70 @@ describe("RepoMemoria", () => {
 			),
 		).rejects.toThrow();
 	});
+
+	it("VIP vale para todas as Pendências da pessoa e sobe na fila", async () => {
+		const repo = novoRepo();
+		const { alvo } = await repo.preferir({
+			tipo: "vip",
+			pendenciaId: "demo-pr",
+			ativo: true,
+		});
+		const c = await repo.carregar(agora);
+		const pr = c.fila.find((p) => p.id === "demo-pr");
+		expect(pr?.vip).toBe(true);
+		expect(alvo).toBe(pr?.pessoa);
+		expect(c.fila.indexOf(pr as never)).toBeLessThan(5);
+	});
+
+	it("silenciar marca a conversa e dá pra reativar", async () => {
+		const repo = novoRepo();
+		const pref = { tipo: "silenciar", pendenciaId: "demo-nf" } as const;
+		await repo.preferir({ ...pref, ativo: true });
+		const nf = () =>
+			repo.carregar(agora).then((c) => c.fila.find((p) => p.id === "demo-nf"));
+		expect((await nf())?.silenciada).toBe(true);
+		await repo.preferir({ ...pref, ativo: false });
+		expect((await nf())?.silenciada).toBe(false);
+	});
+
+	it("Pessoas: candidato vira VIP, sai dos candidatos e o Desfazer volta", async () => {
+		const repo = novoRepo();
+		const antes = await repo.carregarPessoas();
+		const c = antes.candidatos.find((x) => x.nome === "Pedro Alves");
+		if (!c) throw new Error("candidato sumiu");
+		const { pessoaId } = await repo.executarPessoas({
+			tipo: "vip_contato",
+			...c,
+		});
+		const depois = await repo.carregarPessoas();
+		expect(depois.vips.map((v) => v.nome)).toContain("Pedro Alves");
+		expect(depois.vips.find((v) => v.nome === "Pedro Alves")?.abertas).toBe(1);
+		expect(depois.candidatos.some((x) => x.nome === "Pedro Alves")).toBe(false);
+		expect(
+			(await repo.carregar(agora)).fila.find((p) => p.id === "demo-pr")?.vip,
+		).toBe(true);
+
+		await repo.executarPessoas({
+			tipo: "vip_pessoa",
+			pessoaId: pessoaId as string,
+			vip: false,
+		});
+		expect(
+			(await repo.carregarPessoas()).vips.some((v) => v.nome === "Pedro Alves"),
+		).toBe(false);
+	});
+
+	it("Pessoas: conversa silenciada aparece na lista e some ao reativar", async () => {
+		const repo = novoRepo();
+		await repo.preferir({
+			tipo: "silenciar",
+			pendenciaId: "demo-pr",
+			ativo: true,
+		});
+		const [s] = (await repo.carregarPessoas()).silenciadas;
+		expect(s?.conversaId).toBeDefined();
+		if (!s) return;
+		await repo.executarPessoas({ tipo: "silenciar", ...s, ativo: false });
+		expect((await repo.carregarPessoas()).silenciadas).toHaveLength(0);
+	});
 });

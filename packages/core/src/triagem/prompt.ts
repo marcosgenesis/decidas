@@ -7,6 +7,7 @@ Uma Pendência é algo que exige ação do usuário:
 - decisao: alguém espera que o usuário escolha entre alternativas;
 - promessa: o próprio usuário se comprometeu a fazer algo ("te mando amanhã").
 Mensagens que só mencionam o usuário, avisos, conversa social sem pedido, newsletters e notificações automáticas NÃO são Pendências. Na dúvida entre ser ou não, prefira não criar.
+Em "exemplos_descartados" estão Pendências que o usuário descartou por não serem dele ou não importarem. Não crie Pendências parecidas com elas.
 
 Cobrança: mensagem nova sobre uma Pendência aberta já existente (ex.: "e aí, conseguiu?"). Não crie Pendência nova; registre em cobrancas com o id da Pendência.
 Resolução suspeita: o usuário respondeu, fora do Decidas, algo relacionado a uma Pendência aberta. Registre em resolucoes_suspeitas.
@@ -30,6 +31,8 @@ export interface LoteTriagem {
 	referencia: Date;
 	pendenciasAbertas: PendenciaAbertaResumo[];
 	mensagens: MensagemRecebida[];
+	/** Pendências que o usuário descartou: exemplos do que NÃO criar. */
+	descartadas?: { titulo: string; trecho: string }[];
 	/** Últimas mensagens do usuário por conversa, para imitar o tom. */
 	estiloPorConversa?: Record<string, string[]>;
 }
@@ -39,6 +42,9 @@ export function montarEntrada(lote: LoteTriagem): string {
 	return JSON.stringify({
 		referencia: lote.referencia.toISOString(),
 		pendencias_abertas: lote.pendenciasAbertas,
+		...(lote.descartadas?.length
+			? { exemplos_descartados: lote.descartadas }
+			: {}),
 		mensagens: lote.mensagens.map((m) => {
 			const conversa = `${m.origem.fonte}:${m.origem.conversaId}`;
 			return {

@@ -1,6 +1,8 @@
 import { opcoesAdiamento } from "@decidas/core";
 import {
 	type AcaoBot,
+	botaoSilenciar,
+	botaoVip,
 	codificarAcao,
 	decodificarAcao,
 	horarioSilencioso,
@@ -32,7 +34,10 @@ import { log } from "./log.ts";
 /** Mensagem mais velha que isso não vira Alerta (fica para o Resumo). */
 const JANELA_ALERTA_MS = 12 * 60 * 60 * 1000;
 
-const ROTULO: Record<Exclude<AcaoBot["tipo"], "ver" | "desfazer">, string> = {
+const ROTULO: Record<
+	Exclude<AcaoBot["tipo"], "ver" | "desfazer" | "vip" | "silenciar">,
+	string
+> = {
 	feito: "✓ Feito",
 	amanha: "⏰ Amanhã cedo",
 	descartar: "✕ Descartada",
@@ -68,6 +73,21 @@ function trocarLinhas(
 		trocou = true;
 	}
 	return r;
+}
+
+/** Troca um botão (pelo callback_data) mantendo o resto do teclado. */
+function trocarBotao(
+	atual: InlineKeyboardButton[][],
+	dados: string,
+	novo: { texto: string; dados: string },
+): InlineKeyboardButton[][] {
+	return atual.map((linha) =>
+		linha.map((b) =>
+			dadosDe(b) === dados
+				? { text: novo.texto, callback_data: novo.dados }
+				: b,
+		),
+	);
 }
 
 export class BotDecidas {
@@ -189,6 +209,28 @@ export class BotDecidas {
 				reply_markup: teclado(cartao.botoes),
 			});
 			return ctx.answerCallbackQuery();
+		}
+
+		if (acao.tipo === "vip" || acao.tipo === "silenciar") {
+			const { alvo } = await this.repo.preferir(acao);
+			const novo =
+				acao.tipo === "vip"
+					? botaoVip(p.id, acao.ativo)
+					: botaoSilenciar(p.id, acao.ativo);
+			await ctx
+				.editMessageReplyMarkup({
+					reply_markup: { inline_keyboard: trocarBotao(linhas, dados, novo) },
+				})
+				.catch(() => {});
+			const texto =
+				acao.tipo === "vip"
+					? acao.ativo
+						? `${alvo} agora é VIP: Alerta na hora e topo da fila.`
+						: `${alvo} não é mais VIP.`
+					: acao.ativo
+						? `${alvo} silenciada: mensagens novas não viram Pendência.`
+						: `${alvo} reativada.`;
+			return ctx.answerCallbackQuery({ text: texto });
 		}
 
 		let cmd: Comando;

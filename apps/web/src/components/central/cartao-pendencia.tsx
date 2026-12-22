@@ -11,10 +11,14 @@ import {
 	Cancel01Icon,
 	Clock01Icon,
 	InboxIcon,
+	MoreHorizontalIcon,
+	Notification01Icon,
+	NotificationOff02Icon,
 	QuoteDownIcon,
 	RepeatIcon,
 	SentIcon,
 	StarIcon,
+	StarOffIcon,
 	Sun03Icon,
 	SunriseIcon,
 	Tick02Icon,
@@ -26,6 +30,7 @@ import {
 	haQuanto,
 	metaAdiamento,
 	nomeFonte,
+	primeiroNome,
 	quandoCobrou,
 	rotuloPrazo,
 } from "#/lib/formato";
@@ -87,7 +92,14 @@ export interface CartaoProps {
 	onAdiar: (ate: string, rotulo: string) => void;
 	onFeito: () => void;
 	onDescartar: () => void;
+	onVip: (ativo: boolean) => void;
+	onSilenciar: (ativo: boolean) => void;
 }
+
+const ITEM_MENU =
+	"flex cursor-pointer items-center gap-2 rounded-lg p-2 text-paragraph-sm outline-none transition-colors duration-200 data-[highlighted]:bg-bg-weak-50";
+const CONTEUDO_MENU =
+	"z-40 flex origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-surgir flex-col gap-1 rounded-2xl bg-bg-white-0 p-2 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200";
 
 export function CartaoPendencia(props: CartaoProps) {
 	const { p, agora, selecionado, texto } = props;
@@ -125,17 +137,70 @@ export function CartaoPendencia(props: CartaoProps) {
 						</Badge>
 					)}
 				</div>
-				{p.link && (
-					<a
-						href={p.link}
-						target="_blank"
-						rel="noreferrer"
-						className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-base outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
-					>
-						Abrir no {fonte}
-						<Icone icon={ArrowUpRight01Icon} size={18} />
-					</a>
-				)}
+				<div className="flex shrink-0 items-center gap-1">
+					{p.link && (
+						<a
+							href={p.link}
+							target="_blank"
+							rel="noreferrer"
+							className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-base outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
+						>
+							Abrir no {fonte}
+							<Icone icon={ArrowUpRight01Icon} size={18} />
+						</a>
+					)}
+					<Menu.Root modal={false}>
+						<Menu.Trigger asChild>
+							<Botao
+								variante="fantasma"
+								tamanho="icone"
+								className="size-7"
+								aria-label="Mais opções"
+								disabled={props.ocupado}
+							>
+								<Icone icon={MoreHorizontalIcon} />
+							</Botao>
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Content
+								align="end"
+								sideOffset={8}
+								className={cn(CONTEUDO_MENU, "w-[264px]")}
+							>
+								{p.podeVip && (
+									<Menu.Item
+										onSelect={() => props.onVip(!p.vip)}
+										className={ITEM_MENU}
+									>
+										<Icone
+											icon={p.vip ? StarOffIcon : StarIcon}
+											className="text-text-sub-600"
+										/>
+										{p.vip
+											? `Tirar ${primeiroNome(p.pessoa)} dos VIPs`
+											: `Marcar ${primeiroNome(p.pessoa)} como VIP`}
+									</Menu.Item>
+								)}
+								<Menu.Item
+									onSelect={() => props.onSilenciar(!p.silenciada)}
+									className={ITEM_MENU}
+								>
+									<Icone
+										icon={
+											p.silenciada ? Notification01Icon : NotificationOff02Icon
+										}
+										className="text-text-sub-600"
+									/>
+									{p.silenciada
+										? "Reativar esta conversa"
+										: p.fonte === "gmail"
+											? "Silenciar esta thread"
+											: "Silenciar esta conversa"}
+								</Menu.Item>
+							</Menu.Content>
+						</Menu.Portal>
+					</Menu.Root>
+				</div>
 			</div>
 
 			<div className="flex flex-col gap-4">
@@ -293,7 +358,7 @@ export function CartaoPendencia(props: CartaoProps) {
 						<Menu.Content
 							align="start"
 							sideOffset={8}
-							className="z-40 flex w-[248px] origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-surgir flex-col gap-1 rounded-2xl bg-bg-white-0 p-2 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200"
+							className={cn(CONTEUDO_MENU, "w-[248px]")}
 						>
 							<Menu.Label className="px-2 py-1 text-subheading-xs uppercase text-text-soft-400">
 								Adiar até
@@ -302,7 +367,7 @@ export function CartaoPendencia(props: CartaoProps) {
 								<Menu.Item
 									key={o.rotulo}
 									onSelect={() => props.onAdiar(o.ate, o.rotulo)}
-									className="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-paragraph-sm outline-none transition-colors duration-200 data-[highlighted]:bg-bg-weak-50"
+									className={ITEM_MENU}
 								>
 									<Icone
 										icon={ICONE_ADIAR[o.rotulo] ?? Calendar03Icon}

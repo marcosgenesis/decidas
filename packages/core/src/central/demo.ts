@@ -16,7 +16,7 @@ export function pendenciasDemo(agora: Date): RegistroPendencia[] {
 		vip: false,
 		prazo: null,
 	};
-	return [
+	const lista: RegistroPendencia[] = [
 		{
 			...base,
 			id: "demo-suspeita",
@@ -153,4 +153,6 @@ export function pendenciasDemo(agora: Date): RegistroPendencia[] {
 			criadaEm: ha(4),
 		},
 	];
+	// Na demonstração, o contato na Fonte é o próprio nome.
+	return lista.map((r) => ({ ...r, contatoId: r.pessoa }));
 }

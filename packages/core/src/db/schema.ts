@@ -128,6 +128,9 @@ export const pendencia = pgTable(
 		mensagemId: text("mensagem_id").notNull(),
 		/** Nome exibido na Fonte (quando não há Pessoa cadastrada). */
 		remetente: text("remetente"),
+		/** Id do remetente na Fonte (ou do interlocutor, nas Promessas). Para marcar VIP. */
+		contatoId: text("contato_id"),
+		emGrupo: boolean("em_grupo").notNull().default(false),
 		canal: text("canal"),
 		pessoaId: uuid("pessoa_id").references(() => pessoa.id, {
 			onDelete: "set null",

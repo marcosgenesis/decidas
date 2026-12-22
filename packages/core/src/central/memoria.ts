@@ -2,14 +2,22 @@ import { opcoesAdiamento, proximoResumo } from "../agenda.ts";
 import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
 import { ordenarPendencias } from "../prioridade.ts";
 import { linkTelegram } from "../telegram/index.ts";
+import type {
+	ComandoPessoas,
+	ContatoVM,
+	PessoasVM,
+	RepoPessoas,
+} from "./pessoas.ts";
 import {
 	AcaoNaoDesfeita,
 	type CentralVM,
 	type Comando,
 	PendenciaNaoEncontrada,
 	type PendenciaVM,
+	type Preferencia,
 	type RepoCentral,
 	type ResultadoComando,
+	SemContato,
 } from "./tipos.ts";
 import { estaNaFila, transicao } from "./transicao.ts";
 
@@ -33,6 +41,10 @@ export interface RegistroPendencia {
 	rascunhos: string[];
 	respostaSuspeita: string | null;
 	falhaEnvio?: string | null;
+	/** Id de quem enviou (ou do interlocutor) na Fonte. */
+	contatoId?: string | null;
+	emGrupo?: boolean;
+	silenciada?: boolean;
 	criadaEm: Date;
 	resolvidaEm: Date | null;
 }
@@ -71,6 +83,9 @@ export function paraVM(r: RegistroPendencia): PendenciaVM {
 		respostaSuspeita: r.respostaSuspeita,
 		falhaEnvio: r.falhaEnvio ?? null,
 		link: linkDaFonte(r.fonte, r.conversaId, r.mensagemId),
+		podeVip: !!r.contatoId,
+		emGrupo: r.emGrupo ?? false,
+		silenciada: r.silenciada ?? false,
 	};
 }
 
@@ -132,16 +147,50 @@ interface AcaoMemoria {
 }
 
 /** Repositório em memória: usado sem DATABASE_URL (demonstração) e nos testes. */
-export class RepoMemoria implements RepoCentral {
+const chaveContato = (fonte: TipoFonte, id: string) => `${fonte}:${id}`;
+
+interface PessoaMemoria {
+	nome: string;
+	vip: boolean;
+	contatos: ContatoVM[];
+}
+
+export class RepoMemoria implements RepoCentral, RepoPessoas {
 	private readonly acoes = new Map<string, AcaoMemoria>();
 	private seq = 0;
 
 	private readonly registros: RegistroPendencia[];
 	private readonly demonstracao: boolean;
+	private readonly pessoas = new Map<string, PessoaMemoria>();
+	private readonly silenciadas = new Map<
+		string,
+		{ fonte: TipoFonte; conversaId: string; nome: string; desde: Date }
+	>();
 
 	constructor(registros: RegistroPendencia[], demonstracao = true) {
 		this.registros = registros;
 		this.demonstracao = demonstracao;
+		for (const r of registros) {
+			if (r.vip && r.contatoId)
+				this.pessoas.set(chaveContato(r.fonte, r.contatoId), {
+					nome: r.pessoa,
+					vip: true,
+					contatos: [{ fonte: r.fonte, identificador: r.contatoId }],
+				});
+		}
+	}
+
+	/** Recalcula vip/silenciada dos registros a partir das Pessoas e conversas. */
+	private sincronizar() {
+		const vips = new Set<string>();
+		for (const p of this.pessoas.values())
+			if (p.vip)
+				for (const c of p.contatos)
+					vips.add(chaveContato(c.fonte, c.identificador));
+		for (const r of this.registros) {
+			r.vip = !!r.contatoId && vips.has(chaveContato(r.fonte, r.contatoId));
+			r.silenciada = this.silenciadas.has(chaveContato(r.fonte, r.conversaId));
+		}
 	}
 
 	async carregar(agora: Date): Promise<CentralVM> {
@@ -196,5 +245,109 @@ export class RepoMemoria implements RepoCentral {
 		p.adiadaAte = a.adiadaAteAnterior;
 		p.resolvidaEm = null;
 		a.desfeita = true;
+	}
+
+	async preferir(pref: Preferencia): Promise<{ alvo: string }> {
+		const p = this.registros.find((r) => r.id === pref.pendenciaId);
+		if (!p) throw new PendenciaNaoEncontrada(pref.pendenciaId);
+		if (pref.tipo === "vip") {
+			if (!p.contatoId) throw new SemContato();
+			await this.executarPessoas({
+				tipo: "vip_contato",
+				fonte: p.fonte,
+				contatoId: p.contatoId,
+				nome: p.pessoa,
+				vip: pref.ativo,
+			});
+			return { alvo: p.pessoa };
+		}
+		const alvo = p.canal ?? p.pessoa;
+		await this.executarPessoas({
+			tipo: "silenciar",
+			fonte: p.fonte,
+			conversaId: p.conversaId,
+			nome: alvo,
+			ativo: pref.ativo,
+		});
+		return { alvo };
+	}
+
+	async carregarPessoas(): Promise<PessoasVM> {
+		const vips = [...this.pessoas.entries()]
+			.filter(([, p]) => p.vip)
+			.map(([id, p]) => ({
+				id,
+				nome: p.nome,
+				contatos: p.contatos,
+				abertas: this.registros.filter(
+					(r) =>
+						["aberta", "adiada", "suspeita"].includes(r.status) &&
+						p.contatos.some(
+							(c) => c.fonte === r.fonte && c.identificador === r.contatoId,
+						),
+				).length,
+			}));
+		const vistos = new Set<string>();
+		const candidatos = [...this.registros]
+			.sort((a, b) => b.criadaEm.getTime() - a.criadaEm.getTime())
+			.filter((r) => {
+				if (!r.contatoId || r.vip) return false;
+				const k = chaveContato(r.fonte, r.contatoId);
+				if (vistos.has(k)) return false;
+				vistos.add(k);
+				return true;
+			})
+			.map((r) => ({
+				fonte: r.fonte,
+				contatoId: r.contatoId as string,
+				nome: r.pessoa,
+				ultima: r.criadaEm.toISOString(),
+			}));
+		return {
+			vips,
+			candidatos,
+			silenciadas: [...this.silenciadas.values()]
+				.sort((a, b) => b.desde.getTime() - a.desde.getTime())
+				.map((c) => ({ ...c, desde: c.desde.toISOString() })),
+		};
+	}
+
+	async executarPessoas(
+		cmd: ComandoPessoas,
+	): Promise<{ pessoaId: string | null }> {
+		let pessoaId: string | null = null;
+		if (cmd.tipo === "vip_contato") {
+			pessoaId =
+				[...this.pessoas.entries()].find(([, p]) =>
+					p.contatos.some(
+						(c) => c.fonte === cmd.fonte && c.identificador === cmd.contatoId,
+					),
+				)?.[0] ?? chaveContato(cmd.fonte, cmd.contatoId);
+			const atual = this.pessoas.get(pessoaId);
+			this.pessoas.set(pessoaId, {
+				nome: atual?.nome ?? cmd.nome,
+				contatos: atual?.contatos ?? [
+					{ fonte: cmd.fonte, identificador: cmd.contatoId },
+				],
+				vip: cmd.vip ?? true,
+			});
+		} else if (cmd.tipo === "vip_pessoa") {
+			const p = this.pessoas.get(cmd.pessoaId);
+			if (!p) throw new Error("Pessoa não encontrada");
+			p.vip = cmd.vip;
+			pessoaId = cmd.pessoaId;
+		} else {
+			const k = chaveContato(cmd.fonte, cmd.conversaId);
+			if (cmd.ativo)
+				this.silenciadas.set(k, {
+					fonte: cmd.fonte,
+					conversaId: cmd.conversaId,
+					nome: cmd.nome,
+					desde: new Date(),
+				});
+			else this.silenciadas.delete(k);
+		}
+		this.sincronizar();
+		return { pessoaId };
 	}
 }

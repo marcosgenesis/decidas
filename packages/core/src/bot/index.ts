@@ -54,6 +54,7 @@ export type AcaoBot =
 	| { tipo: "ver"; pendenciaId: string }
 	| { tipo: "responder"; pendenciaId: string; rascunho: number }
 	| { tipo: "feito" | "amanha" | "descartar"; pendenciaId: string }
+	| { tipo: "vip" | "silenciar"; pendenciaId: string; ativo: boolean }
 	| { tipo: "desfazer"; acaoId: string };
 
 const LETRA = {
@@ -68,11 +69,14 @@ const LETRA = {
 export function codificarAcao(a: AcaoBot): string {
 	if (a.tipo === "responder") return `r${a.rascunho}:${a.pendenciaId}`;
 	if (a.tipo === "desfazer") return `u:${a.acaoId}`;
+	// Minúscula liga, maiúscula desliga.
+	if (a.tipo === "vip") return `${a.ativo ? "p" : "P"}:${a.pendenciaId}`;
+	if (a.tipo === "silenciar") return `${a.ativo ? "s" : "S"}:${a.pendenciaId}`;
 	return `${LETRA[a.tipo]}:${a.pendenciaId}`;
 }
 
 export function decodificarAcao(dados: string): AcaoBot | null {
-	const m = /^([vfadu]|r\d):([0-9a-f-]{36})$/.exec(dados);
+	const m = /^([vfaduPpSs]|r\d):([0-9a-f-]{36})$/.exec(dados);
 	if (!m) return null;
 	const [, cod, id] = m as unknown as [string, string, string];
 	if (cod.startsWith("r"))
@@ -86,6 +90,12 @@ export function decodificarAcao(dados: string): AcaoBot | null {
 			return { tipo: "amanha", pendenciaId: id };
 		case "d":
 			return { tipo: "descartar", pendenciaId: id };
+		case "p":
+		case "P":
+			return { tipo: "vip", pendenciaId: id, ativo: cod === "p" };
+		case "s":
+		case "S":
+			return { tipo: "silenciar", pendenciaId: id, ativo: cod === "s" };
 		default:
 			return { tipo: "desfazer", acaoId: id };
 	}
@@ -208,7 +218,34 @@ export function montarCartao(
 					dados: codificarAcao({ tipo: "descartar", pendenciaId: p.id }),
 				},
 			],
+			[
+				...(p.podeVip ? [botaoVip(p.id, p.vip)] : []),
+				botaoSilenciar(p.id, p.silenciada),
+			],
 		],
+	};
+}
+
+/** Botão que liga/desliga VIP, conforme o estado atual. */
+export function botaoVip(pendenciaId: string, vip: boolean): Botao {
+	return {
+		texto: vip ? "☆ Tirar VIP" : "⭐ Tornar VIP",
+		dados: codificarAcao({ tipo: "vip", pendenciaId, ativo: !vip }),
+	};
+}
+
+/** Botão que silencia/reativa a conversa, conforme o estado atual. */
+export function botaoSilenciar(
+	pendenciaId: string,
+	silenciada: boolean,
+): Botao {
+	return {
+		texto: silenciada ? "🔔 Reativar conversa" : "🔕 Silenciar conversa",
+		dados: codificarAcao({
+			tipo: "silenciar",
+			pendenciaId,
+			ativo: !silenciada,
+		}),
 	};
 }
 
