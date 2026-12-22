@@ -1,20 +1,32 @@
 import type { TipoFonte } from "@decidas/core";
+import {
+	concluirEnvio,
+	devolverInterrompidos,
+	falharEnvio,
+	iniciarEnvio,
+	type TipoFalha,
+} from "@decidas/core/central/vida";
 import type { Db } from "@decidas/core/db";
-import { tabelas as t } from "@decidas/core/db";
-import { and, asc, eq, lte } from "drizzle-orm";
 import { log } from "./log.ts";
 
 /*
- * Executa as Respostas confirmadas na Central depois da janela de Desfazer.
- * A ação fica travada (FOR UPDATE) enquanto envia: o Desfazer espera e,
- * passada a janela, já recusa — então nunca sai mensagem desfeita, e uma
- * ação nunca é enviada duas vezes.
+ * Envia as Respostas confirmadas na Central depois da janela de Desfazer.
+ * Só tenta de novo quando é certo que nada saiu; na dúvida, a Pendência volta
+ * pra fila e o usuário confere. Assim ninguém recebe a mesma resposta duas vezes.
  */
 
-/** Erro que não melhora tentando de novo (sem permissão, bloqueado, sem conector). */
+/** Certo que não saiu, e tentar de novo não adianta (sem permissão, sem conector). */
 export class EnvioImpossivel extends Error {}
 
+/** Certo que não saiu, mas pode dar certo daqui a pouco (sem rede, limite de uso). */
+export class EnvioNaoSaiu extends Error {}
+
 export interface Enviador {
+	/**
+	 * Lança EnvioImpossivel ou EnvioNaoSaiu só quando é certo que nada saiu.
+	 * Qualquer outro erro conta como "pode ter saído". Não repete o envio
+	 * por conta própria depois de um erro duvidoso.
+	 */
 	enviar(
 		conversaId: string,
 		mensagemId: string,
@@ -22,111 +34,94 @@ export interface Enviador {
 	): Promise<{ mensagemId: string }>;
 }
 
-/** Falhas de rede são re-tentadas por este tempo antes de devolver a Pendência. */
-const JANELA_RETENTATIVA_MS = 15 * 60 * 1000;
 const MAX_POR_CICLO = 5;
 
-type Desfecho = "vazio" | "enviada" | "falhou" | "retentar";
+const textoDoErro = (e: unknown) =>
+	e instanceof Error ? e.message : String(e);
 
+/** Passos antes do envio (conectar, achar a conversa): se falham, nada saiu. */
+export async function antesDeEnviar<T>(passo: () => Promise<T>): Promise<T> {
+	try {
+		return await passo();
+	} catch (e) {
+		if (e instanceof EnvioImpossivel) throw e;
+		throw new EnvioNaoSaiu(textoDoErro(e));
+	}
+}
+
+const FALHAS_DE_CONEXAO = new Set([
+	"ENOTFOUND",
+	"EAI_AGAIN",
+	"ECONNREFUSED",
+	"ENETUNREACH",
+	"ENETDOWN",
+	"EHOSTUNREACH",
+	"UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** O fetch falhou antes de abrir a conexão, então o pedido não chegou na Fonte. */
+export function nemConectou(e: unknown): boolean {
+	const causa = (e as { cause?: unknown } | null)?.cause as
+		| { code?: string; syscall?: string; errors?: unknown[] }
+		| undefined;
+	if (!causa) return false;
+	if (causa.errors?.length)
+		return causa.errors.every((x) => nemConectou({ cause: x }));
+	return (
+		causa.syscall === "connect" ||
+		(!!causa.code && FALHAS_DE_CONEXAO.has(causa.code))
+	);
+}
+
+const tipoDaFalha = (e: unknown): TipoFalha =>
+	e instanceof EnvioImpossivel
+		? "definitiva"
+		: e instanceof EnvioNaoSaiu
+			? "temporaria"
+			: "incerta";
+
+/** Um ciclo por vez, num worker só: o que ficou "enviando" foi interrompido. */
 export async function cicloAcoes(
 	db: Db,
 	enviadores: Partial<Record<TipoFonte, Enviador>>,
 	agora = new Date(),
 ): Promise<number> {
+	const presos = await devolverInterrompidos(db, agora);
+	if (presos) log("acao.interrompida", { quantas: presos });
+
 	let enviadas = 0;
 	for (let i = 0; i < MAX_POR_CICLO; i++) {
-		const d = await executarProxima(db, enviadores, agora);
-		if (d === "vazio" || d === "retentar") break;
-		if (d === "enviada") enviadas++;
-	}
-	return enviadas;
-}
-
-function executarProxima(
-	db: Db,
-	enviadores: Partial<Record<TipoFonte, Enviador>>,
-	agora: Date,
-): Promise<Desfecho> {
-	return db.transaction(async (tx): Promise<Desfecho> => {
-		const [linha] = await tx
-			.select({
-				acao: t.acao,
-				fonte: t.pendencia.fonte,
-				conversaId: t.pendencia.conversaId,
-				mensagemId: t.pendencia.mensagemId,
-			})
-			.from(t.acao)
-			.innerJoin(t.pendencia, eq(t.pendencia.id, t.acao.pendenciaId))
-			.where(
-				and(
-					eq(t.acao.tipo, "responder"),
-					eq(t.acao.status, "pendente"),
-					lte(t.acao.executarApos, agora),
-				),
-			)
-			.orderBy(asc(t.acao.executarApos))
-			.limit(1)
-			.for("update", { of: t.acao, skipLocked: true });
-		if (!linha) return "vazio";
-		const { acao: a, fonte } = linha;
-
+		const envio = await iniciarEnvio(db, agora);
+		if (!envio) break;
+		const { acaoId, fonte } = envio;
+		let mensagemId: string;
 		try {
 			const enviador = enviadores[fonte];
 			if (!enviador)
 				throw new EnvioImpossivel(`envio pelo ${fonte} ainda não disponível`);
-			const texto = a.texto?.trim();
-			if (!texto) throw new EnvioImpossivel("resposta vazia");
-
-			const enviada = await enviador.enviar(
-				linha.conversaId,
-				linha.mensagemId,
-				texto,
-			);
-			await tx
-				.update(t.acao)
-				.set({ status: "executada", executadaEm: new Date(), erro: null })
-				.where(eq(t.acao.id, a.id));
-			// Marca como vista pra própria resposta não voltar pela triagem.
-			await tx
-				.insert(t.mensagemVista)
-				.values({
-					fonte,
-					mensagemId: enviada.mensagemId,
-					conversaId: linha.conversaId,
-					hash: "enviada-pelo-decidas",
-				})
-				.onConflictDoNothing();
-			await tx.insert(t.evento).values({
-				pendenciaId: a.pendenciaId,
-				tipo: "enviada",
-				dados: { acaoId: a.id },
-			});
-			log("acao.enviada", { acaoId: a.id, fonte });
-			return "enviada";
+			if (!envio.texto) throw new EnvioImpossivel("resposta vazia");
+			({ mensagemId } = await enviador.enviar(
+				envio.conversaId,
+				envio.mensagemId,
+				envio.texto,
+			));
 		} catch (e) {
-			const erro = e instanceof Error ? e.message : String(e);
-			const venceu =
-				agora.getTime() - a.executarApos.getTime() > JANELA_RETENTATIVA_MS;
-			if (!(e instanceof EnvioImpossivel) && !venceu) {
-				log("acao.retentar", { acaoId: a.id, erro: erro.slice(0, 200) });
-				return "retentar";
-			}
-			// Devolve a Pendência para a fila com o motivo.
-			await tx
-				.update(t.acao)
-				.set({ status: "falhou", erro: erro.slice(0, 300) })
-				.where(eq(t.acao.id, a.id));
-			await tx
-				.update(t.pendencia)
-				.set({ status: a.statusAnterior, resolvidaEm: null })
-				.where(eq(t.pendencia.id, a.pendenciaId));
-			await tx.insert(t.evento).values({
-				pendenciaId: a.pendenciaId,
-				tipo: "envio_falhou",
-				dados: { acaoId: a.id, erro: erro.slice(0, 300) },
+			const tipo = tipoDaFalha(e);
+			const motivo = textoDoErro(e);
+			const desfecho = await falharEnvio(db, acaoId, { tipo, motivo }, agora);
+			log(`acao.${desfecho}`, {
+				acaoId,
+				fonte,
+				tipo,
+				erro: motivo.slice(0, 200),
 			});
-			log("acao.falhou", { acaoId: a.id, fonte, erro: erro.slice(0, 200) });
-			return "falhou";
+			if (desfecho === "retentar") break;
+			continue;
 		}
-	});
+		// Se gravar falhar aqui, o próximo ciclo devolve como incerta.
+		await concluirEnvio(db, envio, mensagemId, new Date());
+		log("acao.enviada", { acaoId, fonte });
+		enviadas++;
+	}
+	return enviadas;
 }

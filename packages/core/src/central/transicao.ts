@@ -1,5 +1,5 @@
-import type { StatusPendencia } from "../dominio.ts";
-import { ATRASO_ENVIO_MS, type Comando } from "./tipos.ts";
+import type { StatusAcao, StatusPendencia } from "../dominio.ts";
+import { AcaoNaoDesfeita, ATRASO_ENVIO_MS, type Comando } from "./tipos.ts";
 
 export interface Transicao {
 	novoStatus: StatusPendencia;
@@ -18,7 +18,7 @@ export class TransicaoInvalida extends Error {
 	}
 }
 
-/** Regra única de mudança de estado, usada pelos dois repositórios. */
+/** O que cada comando faz com o status. Quem grava é `vida.ts` (ou a demonstração). */
 export function transicao(
 	cmd: Comando,
 	atual: StatusPendencia,
@@ -62,6 +62,42 @@ export function transicao(
 			exige(new Set(["suspeita"]));
 			return { ...imediato, novoStatus: "aberta", resolvida: false };
 	}
+}
+
+/** Recusa o Desfazer de resposta que já saiu ou de ação que não é a última mudança. */
+export function exigirDesfazivel(
+	a: {
+		tipo: Comando["tipo"];
+		status: StatusAcao;
+		executarApos: Date;
+		versao: number;
+	},
+	versaoAtual: number,
+	agora: Date,
+): void {
+	if (a.status === "desfeita")
+		throw new AcaoNaoDesfeita("Essa ação já foi desfeita");
+	if (a.status === "falhou" || a.status === "incerta")
+		throw new AcaoNaoDesfeita("A Pendência já voltou pra fila");
+	if (
+		a.tipo === "responder" &&
+		(a.status !== "pendente" || a.executarApos <= agora)
+	)
+		throw new AcaoNaoDesfeita("A resposta já foi enviada");
+	if (a.versao !== versaoAtual)
+		throw new AcaoNaoDesfeita("Essa Pendência mudou depois disso");
+}
+
+/** Estado de antes da ação. Adiada sem data sumiria da Central: volta aberta. */
+export function estadoAnterior(a: {
+	statusAnterior: StatusPendencia;
+	adiadaAteAnterior: Date | null;
+}): { status: StatusPendencia; adiadaAte: Date | null } {
+	if (a.statusAnterior !== "adiada")
+		return { status: a.statusAnterior, adiadaAte: null };
+	return a.adiadaAteAnterior
+		? { status: "adiada", adiadaAte: a.adiadaAteAnterior }
+		: { status: "aberta", adiadaAte: null };
 }
 
 /** Adiamento vencido volta pra fila sem precisar de job. */

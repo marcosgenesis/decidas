@@ -167,8 +167,13 @@ function Foco() {
 		}
 	}
 
+	// Se o envio falhou, o que você tinha confirmado volta pronto pra reenviar.
+	const naoSaiu = (p: PendenciaVM) =>
+		escolha[p.id] === undefined ? p.falhaEnvio?.texto : undefined;
+	const selecionadoDe = (p: PendenciaVM) =>
+		escolha[p.id] ?? Math.max(0, p.rascunhos.indexOf(naoSaiu(p) ?? ""));
 	const textoDe = (p: PendenciaVM) =>
-		edicao[p.id] ?? p.rascunhos[escolha[p.id] ?? 0] ?? "";
+		edicao[p.id] ?? (naoSaiu(p) || p.rascunhos[selecionadoDe(p)]) ?? "";
 
 	const acoes = atual && {
 		enviar: () => {
@@ -293,7 +298,7 @@ function Foco() {
 								key={atual.id}
 								p={atual}
 								agora={agora}
-								selecionado={escolha[atual.id] ?? 0}
+								selecionado={selecionadoDe(atual)}
 								texto={textoDe(atual)}
 								opcoesAdiamento={central.opcoesAdiamento}
 								menuAberto={menuAberto}

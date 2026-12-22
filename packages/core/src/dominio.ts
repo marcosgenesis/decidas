@@ -7,6 +7,14 @@ export type TipoFonte = (typeof FONTES)[number];
 
 export type TipoPendencia = "pedido" | "decisao" | "promessa";
 
+export type StatusAcao =
+	| "pendente"
+	| "enviando"
+	| "executada"
+	| "falhou"
+	| "incerta"
+	| "desfeita";
+
 export type StatusPendencia =
 	| "aberta"
 	| "adiada"

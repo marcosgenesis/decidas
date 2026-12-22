@@ -43,8 +43,13 @@ export const tipoAcaoEnum = pgEnum("tipo_acao", [
 ]);
 export const statusAcaoEnum = pgEnum("status_acao", [
 	"pendente",
+	/** Saindo agora. Se o worker cair aqui, não dá pra saber se saiu. */
+	"enviando",
 	"executada",
+	/** Certo que não saiu. */
 	"falhou",
+	/** Não dá pra saber se saiu; nunca é reenviada sozinha. */
+	"incerta",
 	"desfeita",
 ]);
 
@@ -151,6 +156,8 @@ export const pendencia = pgTable(
 		id: uuid("id").primaryKey().defaultRandom(),
 		tipo: tipoPendenciaEnum("tipo").notNull(),
 		status: statusPendenciaEnum("status").notNull().default("aberta"),
+		/** Sobe a cada mudança de status; diz se uma ação ainda é a última. */
+		versao: integer("versao").notNull().default(0),
 		titulo: text("titulo").notNull(),
 		trecho: text("trecho").notNull(),
 		fonte: fonteEnum("fonte").notNull(),
@@ -200,6 +207,13 @@ export const acao = pgTable(
 		adiarAte: timestamp("adiar_ate", { withTimezone: true }),
 		/** Status da Pendência antes da ação, para o Desfazer. */
 		statusAnterior: statusPendenciaEnum("status_anterior").notNull(),
+		adiadaAteAnterior: timestamp("adiada_ate_anterior", { withTimezone: true }),
+		/** Versão da Pendência logo depois desta ação. */
+		versao: integer("versao").notNull().default(0),
+		/** Primeira tentativa de envio; a janela de novas tentativas conta daqui. */
+		primeiraTentativaEm: timestamp("primeira_tentativa_em", {
+			withTimezone: true,
+		}),
 		/** Respostas esperam alguns segundos antes de sair, para dar tempo de Desfazer. */
 		executarApos: timestamp("executar_apos", { withTimezone: true })
 			.notNull()

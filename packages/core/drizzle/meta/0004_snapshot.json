@@ -1,0 +1,1010 @@
+{
+	"id": "b2db3c2c-c5a6-4b64-b9d1-d96eacfef6c3",
+	"prevId": "6a43ee05-e6fe-489c-81d2-ca0ba0d33218",
+	"version": "7",
+	"dialect": "postgresql",
+	"tables": {
+		"public.acao": {
+			"name": "acao",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"pendencia_id": {
+					"name": "pendencia_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"tipo": {
+					"name": "tipo",
+					"type": "tipo_acao",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "status_acao",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'pendente'"
+				},
+				"texto": {
+					"name": "texto",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"adiar_ate": {
+					"name": "adiar_ate",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"status_anterior": {
+					"name": "status_anterior",
+					"type": "status_pendencia",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"adiada_ate_anterior": {
+					"name": "adiada_ate_anterior",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"versao": {
+					"name": "versao",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"primeira_tentativa_em": {
+					"name": "primeira_tentativa_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"executar_apos": {
+					"name": "executar_apos",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"erro": {
+					"name": "erro",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"executada_em": {
+					"name": "executada_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"acao_status_idx": {
+					"name": "acao_status_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"acao_pendencia_id_pendencia_id_fk": {
+					"name": "acao_pendencia_id_pendencia_id_fk",
+					"tableFrom": "acao",
+					"tableTo": "pendencia",
+					"columnsFrom": ["pendencia_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.conector": {
+			"name": "conector",
+			"schema": "",
+			"columns": {
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"conta": {
+					"name": "conta",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ativo": {
+					"name": "ativo",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": true
+				},
+				"cursor": {
+					"name": "cursor",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"varredura_inicial_em": {
+					"name": "varredura_inicial_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ultima_sincronizacao": {
+					"name": "ultima_sincronizacao",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ultimo_erro": {
+					"name": "ultimo_erro",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"pausado": {
+					"name": "pausado",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"sincronizar_pedido_em": {
+					"name": "sincronizar_pedido_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.conta_conector": {
+			"name": "conta_conector",
+			"schema": "",
+			"columns": {
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"conta_id": {
+					"name": "conta_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"nome": {
+					"name": "nome",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"detalhe": {
+					"name": "detalhe",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"conectada": {
+					"name": "conectada",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"erro": {
+					"name": "erro",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sincronizada_em": {
+					"name": "sincronizada_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"pausada": {
+					"name": "pausada",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"sincronizar_pedido_em": {
+					"name": "sincronizar_pedido_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"conta_conector_fonte_conta_id_pk": {
+					"name": "conta_conector_fonte_conta_id_pk",
+					"columns": ["fonte", "conta_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.conversa_ignorada": {
+			"name": "conversa_ignorada",
+			"schema": "",
+			"columns": {
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"conversa_id": {
+					"name": "conversa_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"nome": {
+					"name": "nome",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"conversa_ignorada_fonte_conversa_id_pk": {
+					"name": "conversa_ignorada_fonte_conversa_id_pk",
+					"columns": ["fonte", "conversa_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.evento": {
+			"name": "evento",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"pendencia_id": {
+					"name": "pendencia_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"tipo": {
+					"name": "tipo",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"dados": {
+					"name": "dados",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"evento_pendencia_idx": {
+					"name": "evento_pendencia_idx",
+					"columns": [
+						{
+							"expression": "pendencia_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"evento_pendencia_id_pendencia_id_fk": {
+					"name": "evento_pendencia_id_pendencia_id_fk",
+					"tableFrom": "evento",
+					"tableTo": "pendencia",
+					"columnsFrom": ["pendencia_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.fila_triagem": {
+			"name": "fila_triagem",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mensagem_id": {
+					"name": "mensagem_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mensagem": {
+					"name": "mensagem",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"prioritaria": {
+					"name": "prioritaria",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"tentativas": {
+					"name": "tentativas",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"aguardando_ate": {
+					"name": "aguardando_ate",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"fila_mensagem_uq": {
+					"name": "fila_mensagem_uq",
+					"columns": [
+						{
+							"expression": "fonte",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mensagem_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.fio_participado": {
+			"name": "fio_participado",
+			"schema": "",
+			"columns": {
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"conversa_id": {
+					"name": "conversa_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fio": {
+					"name": "fio",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"ultima_em": {
+					"name": "ultima_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"fio_participado_fonte_conversa_id_fio_pk": {
+					"name": "fio_participado_fonte_conversa_id_fio_pk",
+					"columns": ["fonte", "conversa_id", "fio"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.mensagem_vista": {
+			"name": "mensagem_vista",
+			"schema": "",
+			"columns": {
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mensagem_id": {
+					"name": "mensagem_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"conversa_id": {
+					"name": "conversa_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"hash": {
+					"name": "hash",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"vista_em": {
+					"name": "vista_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"descartada_por": {
+					"name": "descartada_por",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {
+				"mensagem_vista_fonte_mensagem_id_pk": {
+					"name": "mensagem_vista_fonte_mensagem_id_pk",
+					"columns": ["fonte", "mensagem_id"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.pendencia": {
+			"name": "pendencia",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"tipo": {
+					"name": "tipo",
+					"type": "tipo_pendencia",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "status_pendencia",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'aberta'"
+				},
+				"versao": {
+					"name": "versao",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"titulo": {
+					"name": "titulo",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"trecho": {
+					"name": "trecho",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"conversa_id": {
+					"name": "conversa_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"mensagem_id": {
+					"name": "mensagem_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"remetente": {
+					"name": "remetente",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"contato_id": {
+					"name": "contato_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"em_grupo": {
+					"name": "em_grupo",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"link": {
+					"name": "link",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"canal": {
+					"name": "canal",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"pessoa_id": {
+					"name": "pessoa_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"prazo": {
+					"name": "prazo",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"adiada_ate": {
+					"name": "adiada_ate",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"cobrancas": {
+					"name": "cobrancas",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"rascunhos": {
+					"name": "rascunhos",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'[]'::jsonb"
+				},
+				"resposta_suspeita": {
+					"name": "resposta_suspeita",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"criada_em": {
+					"name": "criada_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"resolvida_em": {
+					"name": "resolvida_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"pendencia_status_idx": {
+					"name": "pendencia_status_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"pendencia_conversa_idx": {
+					"name": "pendencia_conversa_idx",
+					"columns": [
+						{
+							"expression": "fonte",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "conversa_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"pendencia_origem_uq": {
+					"name": "pendencia_origem_uq",
+					"columns": [
+						{
+							"expression": "fonte",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "mensagem_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "titulo",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"pendencia_pessoa_id_pessoa_id_fk": {
+					"name": "pendencia_pessoa_id_pessoa_id_fk",
+					"tableFrom": "pendencia",
+					"tableTo": "pessoa",
+					"columnsFrom": ["pessoa_id"],
+					"columnsTo": ["id"],
+					"onDelete": "set null",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.pessoa": {
+			"name": "pessoa",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"nome": {
+					"name": "nome",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"vip": {
+					"name": "vip",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": true,
+					"default": false
+				},
+				"criado_em": {
+					"name": "criado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.pessoa_contato": {
+			"name": "pessoa_contato",
+			"schema": "",
+			"columns": {
+				"pessoa_id": {
+					"name": "pessoa_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"fonte": {
+					"name": "fonte",
+					"type": "fonte",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"identificador": {
+					"name": "identificador",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {
+				"pessoa_contato_pessoa_id_pessoa_id_fk": {
+					"name": "pessoa_contato_pessoa_id_pessoa_id_fk",
+					"tableFrom": "pessoa_contato",
+					"tableTo": "pessoa",
+					"columnsFrom": ["pessoa_id"],
+					"columnsTo": ["id"],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {
+				"pessoa_contato_fonte_identificador_pk": {
+					"name": "pessoa_contato_fonte_identificador_pk",
+					"columns": ["fonte", "identificador"]
+				}
+			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		},
+		"public.resumo_envio": {
+			"name": "resumo_envio",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"previsto_para": {
+					"name": "previsto_para",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"enviado_em": {
+					"name": "enviado_em",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"pendencias": {
+					"name": "pendencias",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {
+				"resumo_envio_previsto_para_unique": {
+					"name": "resumo_envio_previsto_para_unique",
+					"nullsNotDistinct": false,
+					"columns": ["previsto_para"]
+				}
+			},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": true
+		}
+	},
+	"enums": {
+		"public.fonte": {
+			"name": "fonte",
+			"schema": "public",
+			"values": ["telegram", "gmail", "slack"]
+		},
+		"public.status_acao": {
+			"name": "status_acao",
+			"schema": "public",
+			"values": [
+				"pendente",
+				"enviando",
+				"executada",
+				"falhou",
+				"incerta",
+				"desfeita"
+			]
+		},
+		"public.status_pendencia": {
+			"name": "status_pendencia",
+			"schema": "public",
+			"values": ["aberta", "adiada", "suspeita", "feita", "descartada"]
+		},
+		"public.tipo_acao": {
+			"name": "tipo_acao",
+			"schema": "public",
+			"values": [
+				"responder",
+				"adiar",
+				"feito",
+				"descartar",
+				"confirmar_resolucao",
+				"reabrir"
+			]
+		},
+		"public.tipo_pendencia": {
+			"name": "tipo_pendencia",
+			"schema": "public",
+			"values": ["pedido", "decisao", "promessa"]
+		}
+	},
+	"schemas": {},
+	"sequences": {},
+	"roles": {},
+	"policies": {},
+	"views": {},
+	"_meta": {
+		"columns": {},
+		"schemas": {},
+		"tables": {}
+	}
+}

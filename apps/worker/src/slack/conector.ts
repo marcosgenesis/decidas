@@ -18,7 +18,12 @@ import {
 } from "@decidas/core/slack";
 import { equipesSlack } from "@decidas/core/slack/conta";
 import { and, eq, gt, like, lte } from "drizzle-orm";
-import { type Enviador, EnvioImpossivel } from "../acoes.ts";
+import {
+	type Enviador,
+	EnvioImpossivel,
+	EnvioNaoSaiu,
+	nemConectou,
+} from "../acoes.ts";
 import { ingerir } from "../ingestao.ts";
 import { log } from "../log.ts";
 import { lerSegredo } from "../segredos.ts";
@@ -35,6 +40,10 @@ import { type EventoSlack, SocketSlack } from "./socket.ts";
 const DIA_MS = 24 * 60 * 60 * 1000;
 const PARALELO = 3;
 const MAX_FIOS = 60;
+const LIMITE_SLACK = new Set(["ratelimited", "rate_limited", "http_429"]);
+/** O Slack avisa que, nesses erros, parte da operação pode ter acontecido. */
+const DUVIDOSO_SLACK =
+	/^(http_(?!4)|internal_error|fatal_error|service_unavailable|request_timeout)/;
 const MAX_POR_CONVERSA = 400;
 /** Queda menor que isso não precisa de recuperação (o Slack reenvia). */
 const QUEDA_TOLERADA_MS = 60_000;
@@ -691,12 +700,15 @@ export class ConectorSlack implements Enviador {
 			const r = await e.api.chamar<{ ts: string }>(
 				"chat.postMessage",
 				{ channel: canal, text: escaparSlack(texto), thread_ts: thread },
-				{ post: true },
+				{ post: true, umaVez: true },
 			);
 			return { mensagemId: idMensagemSlack(equipe, canal, r.ts, thread) };
 		} catch (erro) {
-			if (erro instanceof ErroSlack && !erro.codigo.startsWith("http_5"))
-				throw new EnvioImpossivel(erro.codigo);
+			const codigo = erro instanceof ErroSlack ? erro.codigo : null;
+			if (nemConectou(erro) || (codigo && LIMITE_SLACK.has(codigo)))
+				throw new EnvioNaoSaiu("sem conexão ou no limite de uso do Slack");
+			if (codigo && !DUVIDOSO_SLACK.test(codigo))
+				throw new EnvioImpossivel(codigo);
 			throw erro;
 		}
 	}

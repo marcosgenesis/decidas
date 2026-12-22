@@ -245,8 +245,9 @@ export function CartaoPendencia(props: CartaoProps) {
 							className="mt-0.5 shrink-0 text-error-base"
 						/>
 						<span className="text-paragraph-sm">
-							Não consegui enviar sua resposta ({p.falhaEnvio}). Tente de novo
-							ou responda direto no {fonte}.
+							{p.falhaEnvio.incerta
+								? `Não sei se sua resposta saiu (${p.falhaEnvio.motivo}). Confira na conversa antes de reenviar.`
+								: `Não consegui enviar sua resposta (${p.falhaEnvio.motivo}). Tente de novo ou responda direto no ${fonte}.`}
 						</span>
 					</div>
 				)}

@@ -23,9 +23,12 @@ export class SessaoGmailInvalida extends Error {}
 
 export class ErroGmail extends Error {
 	status: number;
-	constructor(status: number, mensagem: string) {
+	/** Recusado por limite de uso: passa sozinho. */
+	limite: boolean;
+	constructor(status: number, mensagem: string, limite = false) {
 		super(mensagem);
 		this.status = status;
+		this.limite = limite;
 	}
 }
 
@@ -118,7 +121,7 @@ export class ApiGmail {
 				await new Promise((ok) => setTimeout(ok, 1000 * 2 ** tentativa));
 				continue;
 			}
-			throw new ErroGmail(r.status, mensagem);
+			throw new ErroGmail(r.status, mensagem, limite);
 		}
 	}
 }

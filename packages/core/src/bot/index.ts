@@ -1,5 +1,6 @@
 import { HORARIOS_RESUMO } from "../agenda.ts";
 import type { CentralVM, PendenciaVM } from "../central/tipos.ts";
+import type { StatusAcao } from "../dominio.ts";
 import { haQuanto, nomeFonte, rotuloPrazo } from "../formato.ts";
 
 /*
@@ -184,6 +185,16 @@ export function montarCartao(
 		meta(p, agora),
 		`<i>“${escaparHtml(cortar(p.trecho, LIMITE_TRECHO_BOT * 2))}”</i>`,
 	];
+	if (p.falhaEnvio) {
+		const { incerta, motivo, texto } = p.falhaEnvio;
+		linhas.push(
+			"",
+			incerta
+				? `⚠️ Não sei se sua resposta saiu (${escaparHtml(motivo)}). Confira na conversa antes de reenviar.`
+				: `⚠️ Não consegui enviar sua resposta (${escaparHtml(motivo)}).`,
+			`Você tinha escrito: <i>“${escaparHtml(cortar(texto, LIMITE_TRECHO_BOT * 2))}”</i>`,
+		);
+	}
 	if (p.rascunhos.length > 0) {
 		linhas.push("", "<b>Respostas prontas:</b>");
 		p.rascunhos.forEach((r, i) => {
@@ -224,6 +235,28 @@ export function montarCartao(
 			],
 		],
 	};
+}
+
+/** O que aconteceu com uma resposta depois da janela de Desfazer. */
+export function botaoEnvio(
+	status: Exclude<StatusAcao, "desfeita">,
+	acaoId: string,
+	pendenciaId: string,
+): Botao & { final: boolean } {
+	// "ok" não faz nada; o id serve pra achar o botão e trocá-lo depois.
+	const parado = `ok:${acaoId}`;
+	const ver = codificarAcao({ tipo: "ver", pendenciaId });
+	switch (status) {
+		case "pendente":
+		case "enviando":
+			return { texto: "⏳ Enviando…", dados: parado, final: false };
+		case "executada":
+			return { texto: "📤 Enviada", dados: parado, final: true };
+		case "falhou":
+			return { texto: "⚠️ Não saiu · Ver", dados: ver, final: true };
+		case "incerta":
+			return { texto: "⚠️ Não sei se saiu · Ver", dados: ver, final: true };
+	}
 }
 
 /** Botão que liga/desliga VIP, conforme o estado atual. */

@@ -18,6 +18,7 @@ import {
 	AcaoNaoDesfeita,
 	type CentralVM,
 	type Comando,
+	type FalhaEnvioVM,
 	PendenciaNaoEncontrada,
 	type PendenciaVM,
 	type Preferencia,
@@ -25,7 +26,12 @@ import {
 	type ResultadoComando,
 	SemContato,
 } from "./tipos.ts";
-import { estaNaFila, transicao } from "./transicao.ts";
+import {
+	estadoAnterior,
+	estaNaFila,
+	exigirDesfazivel,
+	transicao,
+} from "./transicao.ts";
 
 /** Linha de Pendência como o repositório guarda (datas como Date). */
 export interface RegistroPendencia {
@@ -46,13 +52,14 @@ export interface RegistroPendencia {
 	ultimaCobranca: { trecho: string; em: Date } | null;
 	rascunhos: string[];
 	respostaSuspeita: string | null;
-	falhaEnvio?: string | null;
+	falhaEnvio?: FalhaEnvioVM | null;
 	/** Link guardado na criação (Slack); senão é montado pelos ids. */
 	link?: string | null;
 	/** Id de quem enviou (ou do interlocutor) na Fonte. */
 	contatoId?: string | null;
 	emGrupo?: boolean;
 	silenciada?: boolean;
+	versao?: number;
 	criadaEm: Date;
 	resolvidaEm: Date | null;
 }
@@ -153,6 +160,7 @@ interface AcaoMemoria {
 	statusAnterior: StatusPendencia;
 	adiadaAteAnterior: Date | null;
 	executarApos: Date;
+	versao: number;
 	desfeita: boolean;
 }
 
@@ -346,9 +354,11 @@ export class RepoMemoria implements RepoCentral, RepoPessoas, RepoConectores {
 			statusAnterior: p.status,
 			adiadaAteAnterior: p.adiadaAte,
 			executarApos: t.executarApos,
+			versao: (p.versao ?? 0) + 1,
 			desfeita: false,
 		};
 		this.acoes.set(acao.id, acao);
+		p.versao = acao.versao;
 		p.status = t.novoStatus;
 		p.adiadaAte = t.adiadaAte;
 		p.resolvidaEm = t.resolvida ? agora : null;
@@ -357,14 +367,19 @@ export class RepoMemoria implements RepoCentral, RepoPessoas, RepoConectores {
 
 	async desfazer(acaoId: string, agora: Date): Promise<void> {
 		const a = this.acoes.get(acaoId);
-		if (!a || a.desfeita) throw new AcaoNaoDesfeita("Ação não encontrada");
-		if (a.tipo === "responder" && a.executarApos <= agora)
-			throw new AcaoNaoDesfeita("A resposta já foi enviada");
+		if (!a) throw new AcaoNaoDesfeita("Ação não encontrada");
 		const p = this.registros.find((r) => r.id === a.pendenciaId);
 		if (!p) throw new PendenciaNaoEncontrada(a.pendenciaId);
-		p.status = a.statusAnterior;
-		p.adiadaAte = a.adiadaAteAnterior;
-		p.resolvidaEm = null;
+		const status = a.desfeita
+			? "desfeita"
+			: a.tipo === "responder"
+				? "pendente"
+				: "executada";
+		exigirDesfazivel({ ...a, status }, p.versao ?? 0, agora);
+		Object.assign(p, estadoAnterior(a), {
+			resolvidaEm: null,
+			versao: a.versao - 1,
+		});
 		a.desfeita = true;
 	}
 

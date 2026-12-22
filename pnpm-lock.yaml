@@ -281,7 +281,7 @@ importers:
         version: 2.1.3
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(postgres@4.3.0)
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@4.3.0)
       grammy:
         specifier: 1.48.0
         version: 1.48.0
@@ -292,6 +292,9 @@ importers:
         specifier: 2.26.22
         version: 2.26.22
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -309,7 +312,7 @@ importers:
         version: 2.1.3
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(postgres@4.3.0)
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@4.3.0)
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -317,6 +320,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.8
@@ -462,6 +468,9 @@ packages:
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
+
+  '@electric-sql/pglite@0.6.3':
+    resolution: {integrity: sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ==}
 
   '@esbuild-kit/core-utils@3.3.2':
     resolution: {integrity: sha512-sPRAnw9CdSsRmEtnsl2WXWdyquogVpB3yZ3dgwJfe8zrOzTsV7cJvmwrKVa+0ma5BoiGJ+BoqkMvawbayKUsqQ==}
@@ -3114,6 +3123,8 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
+  '@electric-sql/pglite@0.6.3': {}
+
   '@esbuild-kit/core-utils@3.3.2':
     dependencies:
       esbuild: 0.18.20
@@ -4285,6 +4296,11 @@ snapshots:
       '@esbuild-kit/esm-loader': 2.6.5
       esbuild: 0.25.12
       tsx: 4.23.16
+
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(postgres@4.3.0):
+    optionalDependencies:
+      '@electric-sql/pglite': 0.6.3
+      postgres: 4.3.0
 
   drizzle-orm@0.45.4(postgres@4.3.0):
     optionalDependencies:

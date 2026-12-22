@@ -15,7 +15,12 @@ import { eq } from "drizzle-orm";
 import { Api, type TelegramClient } from "telegram";
 import { RPCError } from "telegram/errors/index.js";
 import type { Dialog } from "telegram/tl/custom/dialog.js";
-import { type Enviador, EnvioImpossivel } from "../acoes.ts";
+import {
+	antesDeEnviar,
+	type Enviador,
+	EnvioImpossivel,
+	EnvioNaoSaiu,
+} from "../acoes.ts";
 import { ingerir, type ResultadoIngestao } from "../ingestao.ts";
 import { log } from "../log.ts";
 import { lerSegredo } from "../segredos.ts";
@@ -34,6 +39,8 @@ const MARGEM_MS = 10 * 60 * 1000;
 const MAX_POR_CHAT = 300;
 /** Ciclo travado (rede caiu no meio) é abortado e o cliente recriado. */
 const TEMPO_MAX_CICLO_MS = 5 * 60 * 1000;
+
+const TEMPO_MAX_ENVIO_MS = 60 * 1000;
 
 const diasVarredura = () =>
 	Number(process.env.DECIDAS_VARREDURA_DIAS ?? 14) || 14;
@@ -129,13 +136,13 @@ export async function coletar(
 	return { mensagens, cursor, chatsLidos };
 }
 
-function comTempo<T>(p: Promise<T>, ms: number): Promise<T> {
+function comTempo<T>(p: Promise<T>, ms: number, oQue = "ciclo"): Promise<T> {
 	let timer: NodeJS.Timeout | undefined;
 	return Promise.race([
 		p,
 		new Promise<never>((_, rej) => {
 			timer = setTimeout(
-				() => rej(new Error(`ciclo excedeu ${ms / 1000}s`)),
+				() => rej(new Error(`${oQue} excedeu ${ms / 1000}s`)),
 				ms,
 			);
 		}),
@@ -171,18 +178,37 @@ export class ConectorTelegram implements Enviador {
 	): Promise<{ mensagemId: string }> {
 		if (this.parado)
 			throw new EnvioImpossivel(`Telegram desconectado (${this.parado})`);
-		const cliente = await this.conectar();
-		const peer = await this.#resolver(cliente, conversaId);
+		const { cliente, peer } = await antesDeEnviar(() =>
+			comTempo(
+				(async () => {
+					const cliente = await this.conectar().catch((e: unknown) => {
+						if (SESSAO_INVALIDA.test(String(e)))
+							throw new EnvioImpossivel("sessão do Telegram encerrada");
+						throw e;
+					});
+					return { cliente, peer: await this.#resolver(cliente, conversaId) };
+				})(),
+				TEMPO_MAX_ENVIO_MS,
+				"conexão com o Telegram",
+			),
+		);
 		const replyTo = Number(separarIdMensagemTg(mensagemId).mensagemId);
 		try {
-			const m = await cliente.sendMessage(peer, {
-				message: texto,
-				parseMode: false,
-				...(Number.isInteger(replyTo) && replyTo > 0 ? { replyTo } : {}),
-			});
+			const m = await comTempo(
+				cliente.sendMessage(peer, {
+					message: texto,
+					parseMode: false,
+					...(Number.isInteger(replyTo) && replyTo > 0 ? { replyTo } : {}),
+				}),
+				TEMPO_MAX_ENVIO_MS,
+				"envio",
+			);
 			return { mensagemId: idMensagemTg(conversaId, m.id) };
 		} catch (e) {
-			// 4xx do Telegram (bloqueado, sem permissão…) não melhora tentando de novo.
+			// O Telegram recusou: não saiu. 420 é limite de uso, passa sozinho; os
+			// outros 4xx (bloqueado, sem permissão…) não melhoram tentando de novo.
+			if (e instanceof RPCError && e.code === 420)
+				throw new EnvioNaoSaiu(e.errorMessage);
 			if (e instanceof RPCError && e.code && e.code >= 400 && e.code < 500)
 				throw new EnvioImpossivel(e.errorMessage);
 			throw e;

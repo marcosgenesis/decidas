@@ -70,6 +70,10 @@ _Avoid_: Arquivar, ignorar, excluir
 Quando o usuário age sobre uma Pendência fora do Decidas (ex.: responde direto no Telegram); o Decidas pergunta se resolveu em vez de fechar sozinho.
 _Avoid_: Auto-close, resolução automática
 
+**Envio Incerto**:
+Quando não dá pra saber se uma resposta saiu na Fonte; a Pendência volta pra Central e o usuário confere, sem reenvio automático.
+_Avoid_: Falha de envio, erro de rede
+
 ### Acompanhamento
 
 **Resumo**:

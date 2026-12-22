@@ -32,19 +32,16 @@ import {
 import { montarCentral, type RegistroPendencia } from "./memoria.ts";
 import type { ComandoPessoas, PessoasVM, RepoPessoas } from "./pessoas.ts";
 import {
-	AcaoNaoDesfeita,
 	type CentralVM,
 	type Comando,
+	type FalhaEnvioVM,
 	PendenciaNaoEncontrada,
 	type Preferencia,
 	type RepoCentral,
 	type ResultadoComando,
 	SemContato,
 } from "./tipos.ts";
-import { transicao } from "./transicao.ts";
-
-/** Repositório da Central no Supabase. O worker executa as ações pendentes. */
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+import { agir, desfazer, type Tx } from "./vida.ts";
 
 /**
  * Marca (ou desmarca) como VIP a Pessoa dona de um contato, criando-a se
@@ -124,6 +121,7 @@ async function silenciar(
 			);
 }
 
+/** Repositório da Central no Supabase. O worker executa as ações pendentes. */
 export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 	private readonly db: Db;
 
@@ -184,27 +182,34 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 			}
 		}
 
-		// Só vale a falha se ela for a ação mais recente da Pendência.
+		// Só vale a falha se ela for a última ação da Pendência (fora as desfeitas).
 		const abertas = linhas
 			.filter((l) => l.p.status === "aberta")
 			.map((l) => l.p.id);
-		const falhas = new Map<string, string>();
+		const falhas = new Map<string, FalhaEnvioVM>();
 		if (abertas.length > 0) {
 			const acoes = await this.db
 				.select({
 					pendenciaId: acao.pendenciaId,
 					status: acao.status,
 					erro: acao.erro,
+					texto: acao.texto,
 				})
 				.from(acao)
-				.where(inArray(acao.pendenciaId, abertas))
+				.where(
+					and(inArray(acao.pendenciaId, abertas), ne(acao.status, "desfeita")),
+				)
 				.orderBy(desc(acao.criadoEm));
 			const vistas = new Set<string>();
 			for (const a of acoes) {
 				if (vistas.has(a.pendenciaId)) continue;
 				vistas.add(a.pendenciaId);
-				if (a.status === "falhou")
-					falhas.set(a.pendenciaId, a.erro ?? "erro desconhecido");
+				if (a.status === "falhou" || a.status === "incerta")
+					falhas.set(a.pendenciaId, {
+						motivo: a.erro ?? "erro desconhecido",
+						incerta: a.status === "incerta",
+						texto: a.texto ?? "",
+					});
 			}
 		}
 
@@ -249,95 +254,12 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 		});
 	}
 
-	async executar(cmd: Comando, agora: Date): Promise<ResultadoComando> {
-		return this.db.transaction(async (tx) => {
-			const [p] = await tx
-				.select()
-				.from(pendencia)
-				.where(eq(pendencia.id, cmd.pendenciaId))
-				.for("update");
-			if (!p) throw new PendenciaNaoEncontrada(cmd.pendenciaId);
-			const t = transicao(cmd, p.status, agora);
-
-			await tx
-				.update(pendencia)
-				.set({
-					status: t.novoStatus,
-					adiadaAte: t.adiadaAte,
-					resolvidaEm: t.resolvida ? agora : null,
-				})
-				.where(eq(pendencia.id, p.id));
-
-			// Só "responder" tem efeito na Fonte; as demais já nascem executadas.
-			const [a] = await tx
-				.insert(acao)
-				.values({
-					pendenciaId: p.id,
-					tipo: cmd.tipo,
-					status: cmd.tipo === "responder" ? "pendente" : "executada",
-					texto: cmd.tipo === "responder" ? cmd.texto : null,
-					adiarAte: t.adiadaAte,
-					statusAnterior: p.status,
-					executarApos: t.executarApos,
-					executadaEm: cmd.tipo === "responder" ? null : agora,
-				})
-				.returning({ id: acao.id });
-			if (!a) throw new Error("falha ao registrar a ação");
-
-			await tx
-				.insert(evento)
-				.values({ pendenciaId: p.id, tipo: cmd.tipo, dados: { acaoId: a.id } });
-			return { acaoId: a.id, desfazerAte: t.executarApos.toISOString() };
-		});
+	executar(cmd: Comando, agora: Date): Promise<ResultadoComando> {
+		return agir(this.db, cmd, agora);
 	}
 
-	async desfazer(acaoId: string, agora: Date): Promise<void> {
-		await this.db.transaction(async (tx) => {
-			const [a] = await tx
-				.select()
-				.from(acao)
-				.where(eq(acao.id, acaoId))
-				.for("update");
-			if (!a || a.status === "desfeita")
-				throw new AcaoNaoDesfeita("Ação não encontrada");
-			if (
-				a.tipo === "responder" &&
-				(a.status !== "pendente" || a.executarApos <= agora)
-			) {
-				throw new AcaoNaoDesfeita("A resposta já foi enviada");
-			}
-			const [antes] = await tx
-				.select({ adiarAte: acao.adiarAte })
-				.from(acao)
-				.where(
-					and(
-						eq(acao.pendenciaId, a.pendenciaId),
-						eq(acao.tipo, "adiar"),
-						eq(acao.status, "executada"),
-						ne(acao.id, a.id),
-					),
-				)
-				.orderBy(desc(acao.criadoEm))
-				.limit(1);
-			await tx
-				.update(pendencia)
-				.set({
-					status: a.statusAnterior,
-					adiadaAte:
-						a.statusAnterior === "adiada" ? (antes?.adiarAte ?? null) : null,
-					resolvidaEm: null,
-				})
-				.where(eq(pendencia.id, a.pendenciaId));
-			await tx
-				.update(acao)
-				.set({ status: "desfeita" })
-				.where(eq(acao.id, a.id));
-			await tx.insert(evento).values({
-				pendenciaId: a.pendenciaId,
-				tipo: "desfeito",
-				dados: { acaoId: a.id },
-			});
-		});
+	desfazer(acaoId: string, agora: Date): Promise<void> {
+		return desfazer(this.db, acaoId, agora);
 	}
 
 	async preferir(pref: Preferencia): Promise<{ alvo: string }> {

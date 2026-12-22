@@ -7,6 +7,7 @@ import { log } from "../log.ts";
 
 const BASE = "https://slack.com/api/";
 const MAX_TENTATIVAS = 5;
+const TEMPO_MAX_POST_MS = 30_000;
 const ERROS_DE_SESSAO = new Set([
 	"invalid_auth",
 	"not_authed",
@@ -39,7 +40,8 @@ export class ApiSlack {
 	async chamar<T = Record<string, unknown>>(
 		metodo: string,
 		params: Record<string, string | number | boolean | undefined> = {},
-		opcoes: { post?: boolean } = {},
+		/** `umaVez`: não repete depois de erro do servidor (o envio pode ter saído). */
+		opcoes: { post?: boolean; umaVez?: boolean } = {},
 	): Promise<T> {
 		const limpos = Object.fromEntries(
 			Object.entries(params)
@@ -55,6 +57,7 @@ export class ApiSlack {
 							"Content-Type": "application/json; charset=utf-8",
 						},
 						body: JSON.stringify(params),
+						signal: AbortSignal.timeout(TEMPO_MAX_POST_MS),
 					})
 				: await fetch(`${BASE}${metodo}?${new URLSearchParams(limpos)}`, {
 						headers: { Authorization: `Bearer ${this.#token}` },
@@ -65,7 +68,7 @@ export class ApiSlack {
 				await dormir(espera);
 				continue;
 			}
-			if (r.status >= 500 && tentativa < MAX_TENTATIVAS) {
+			if (r.status >= 500 && !opcoes.umaVez && tentativa < MAX_TENTATIVAS) {
 				await dormir(1000 * 2 ** tentativa);
 				continue;
 			}

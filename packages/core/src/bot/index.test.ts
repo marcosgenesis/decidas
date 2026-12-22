@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CentralVM, PendenciaVM } from "../central/tipos.ts";
 import {
+	botaoEnvio,
 	codificarAcao,
 	decodificarAcao,
 	horarioSilencioso,
@@ -154,5 +155,31 @@ describe("cartão e Alerta", () => {
 		expect(horarioSilencioso(seg(23))).toBe(true);
 		expect(horarioSilencioso(seg(7, 59))).toBe(true);
 		expect(horarioSilencioso(seg(8))).toBe(false);
+	});
+});
+
+describe("resposta que não saiu", () => {
+	it("o botão só diz Enviada quando saiu; falha abre o cartão", () => {
+		const b = (s: Parameters<typeof botaoEnvio>[0]) => botaoEnvio(s, ID, ID);
+		expect(b("executada")).toMatchObject({ texto: "📤 Enviada", final: true });
+		expect(b("pendente").final).toBe(false);
+		expect(b("enviando").final).toBe(false);
+		expect(decodificarAcao(b("executada").dados)).toBeNull();
+		for (const s of ["falhou", "incerta"] as const)
+			expect(decodificarAcao(b(s).dados)).toEqual({
+				tipo: "ver",
+				pendenciaId: ID,
+			});
+	});
+
+	it("o cartão mostra o motivo e o texto", () => {
+		const { html } = montarCartao(
+			pend({
+				falhaEnvio: { motivo: "bloqueado", incerta: false, texto: "vai <já>" },
+			}),
+			seg(13),
+		);
+		expect(html).toContain("Não consegui enviar sua resposta (bloqueado)");
+		expect(html).toContain("vai &lt;já&gt;");
 	});
 });

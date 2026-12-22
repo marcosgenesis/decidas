@@ -85,7 +85,7 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - **Marco**: você já vê o que esqueceu no Telegram.
 
 ### Fase 3 — Resolver
-- [x] Ações: Responder (com Confirmação), Adiar, Descartar, Marcar como feito. Resposta sai pelo worker após os 10s de Desfazer, em reply à mensagem de origem e em texto puro; erro de rede re-tenta por 15 min, erro definitivo devolve a Pendência à fila com aviso no cartão.
+- [x] Ações: Responder (com Confirmação), Adiar, Descartar, Marcar como feito. Resposta sai pelo worker após os 10s de Desfazer, em reply à mensagem de origem e em texto puro; sem conexão re-tenta por 15 min; erro definitivo ou envio incerto devolve a Pendência à fila com o motivo e o texto no cartão (ADR 0006).
 - [ ] Cobranças anexadas à Pendência existente.
 - [ ] Resolução Suspeita quando você responde fora do Decidas.
 

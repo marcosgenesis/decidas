@@ -10,7 +10,13 @@ import {
 	normalizarGmail,
 } from "@decidas/core/gmail";
 import { eq } from "drizzle-orm";
-import { type Enviador, EnvioImpossivel } from "../acoes.ts";
+import {
+	antesDeEnviar,
+	type Enviador,
+	EnvioImpossivel,
+	EnvioNaoSaiu,
+	nemConectou,
+} from "../acoes.ts";
 import { ingerir, type ResultadoIngestao } from "../ingestao.ts";
 import { log } from "../log.ts";
 import { lerSegredo } from "../segredos.ts";
@@ -223,17 +229,21 @@ export class ConectorGmail implements Enviador {
 	): Promise<{ mensagemId: string }> {
 		if (this.parado)
 			throw new EnvioImpossivel(`Gmail desconectado (${this.parado})`);
-		if (!this.eu) await this.#perfil();
-		let original: MensagemGmail;
-		try {
-			original = await this.api.chamar<MensagemGmail>(
-				`/messages/${mensagemId}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Reply-To&metadataHeaders=Subject&metadataHeaders=Message-ID&metadataHeaders=References`,
-			);
-		} catch (e) {
-			if (e instanceof ErroGmail && e.status === 404)
-				throw new EnvioImpossivel("e-mail original não existe mais");
-			throw e;
-		}
+		// Também renova o token de acesso, então o envio abaixo é um pedido só.
+		const original = await antesDeEnviar(async () => {
+			try {
+				if (!this.eu) await this.#perfil();
+				return await this.api.chamar<MensagemGmail>(
+					`/messages/${mensagemId}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Reply-To&metadataHeaders=Subject&metadataHeaders=Message-ID&metadataHeaders=References`,
+				);
+			} catch (e) {
+				if (e instanceof ErroGmail && e.status === 404)
+					throw new EnvioImpossivel("e-mail original não existe mais");
+				if (e instanceof SessaoGmailInvalida)
+					throw new EnvioImpossivel(e.message);
+				throw e;
+			}
+		});
 		const para = destinatarioResposta(original, this.eu as string);
 		if (!para) throw new EnvioImpossivel("não achei para quem responder");
 		const raw = montarRespostaRaw({
@@ -250,6 +260,8 @@ export class ConectorGmail implements Enviador {
 			});
 			return { mensagemId: enviada.id };
 		} catch (e) {
+			if (nemConectou(e) || (e instanceof ErroGmail && e.limite))
+				throw new EnvioNaoSaiu("sem conexão ou no limite de uso do Gmail");
 			if (e instanceof ErroGmail && e.status >= 400 && e.status < 500)
 				throw new EnvioImpossivel(e.message);
 			throw e;

@@ -1,6 +1,7 @@
 import { opcoesAdiamento } from "@decidas/core";
 import {
 	type AcaoBot,
+	botaoEnvio,
 	botaoSilenciar,
 	botaoVip,
 	codificarAcao,
@@ -21,7 +22,7 @@ import { RepoDrizzle } from "@decidas/core/central/drizzle";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { Bot, type Context, InlineKeyboard } from "grammy";
+import { Bot, type Context, GrammyError, InlineKeyboard } from "grammy";
 import type { InlineKeyboardButton } from "grammy/types";
 import { log } from "./log.ts";
 
@@ -33,6 +34,13 @@ import { log } from "./log.ts";
 
 /** Mensagem mais velha que isso não vira Alerta (fica para o Resumo). */
 const JANELA_ALERTA_MS = 12 * 60 * 60 * 1000;
+
+const INTERVALO_ACOMPANHAR_MS = 5000;
+/** Passa da janela de novas tentativas do envio (15 min). */
+const LIMITE_ACOMPANHAR_MS = 20 * 60 * 1000;
+
+type MensagemId = { chat: { id: number }; message_id: number };
+const chaveMsg = (m: MensagemId) => `${m.chat.id}:${m.message_id}`;
 
 const ROTULO: Record<
 	Exclude<AcaoBot["tipo"], "ver" | "desfazer" | "vip" | "silenciar">,
@@ -95,6 +103,8 @@ export class BotDecidas {
 	db: Db;
 	repo: RepoDrizzle;
 	dono: number | null = null;
+	/** Últimos botões de cada mensagem: um Resumo tem várias Pendências. */
+	#teclados = new Map<string, InlineKeyboardButton[][]>();
 
 	constructor(token: string, db: Db) {
 		this.db = db;
@@ -177,11 +187,11 @@ export class BotDecidas {
 		if (acao.tipo === "desfazer") {
 			try {
 				await this.repo.desfazer(acao.acaoId, agora);
-				await ctx.editMessageReplyMarkup({
-					reply_markup: {
-						inline_keyboard: trocarLinhas(linhas, acao.acaoId, null),
-					},
-				});
+				if (msg)
+					await this.#trocarTeclado(
+						msg,
+						trocarLinhas(linhas, acao.acaoId, null),
+					);
 				return ctx.answerCallbackQuery({ text: "Desfeito: voltou pra fila." });
 			} catch (e) {
 				return ctx.answerCallbackQuery({
@@ -192,13 +202,11 @@ export class BotDecidas {
 
 		const p = await this.#pendencia(acao.pendenciaId, agora);
 		if (!p) {
-			await ctx
-				.editMessageReplyMarkup({
-					reply_markup: {
-						inline_keyboard: trocarLinhas(linhas, acao.pendenciaId, null),
-					},
-				})
-				.catch(() => {});
+			if (msg)
+				await this.#trocarTeclado(
+					msg,
+					trocarLinhas(linhas, acao.pendenciaId, null),
+				).catch(() => {});
 			return ctx.answerCallbackQuery({ text: "Essa já saiu da fila." });
 		}
 
@@ -217,11 +225,10 @@ export class BotDecidas {
 				acao.tipo === "vip"
 					? botaoVip(p.id, acao.ativo)
 					: botaoSilenciar(p.id, acao.ativo);
-			await ctx
-				.editMessageReplyMarkup({
-					reply_markup: { inline_keyboard: trocarBotao(linhas, dados, novo) },
-				})
-				.catch(() => {});
+			if (msg)
+				await this.#trocarTeclado(msg, trocarBotao(linhas, dados, novo)).catch(
+					() => {},
+				);
 			const texto =
 				acao.tipo === "vip"
 					? acao.ativo
@@ -252,11 +259,8 @@ export class BotDecidas {
 			text: `${ROTULO[acao.tipo]} · Desfazer`,
 			callback_data: codificarAcao({ tipo: "desfazer", acaoId: r.acaoId }),
 		};
-		await ctx.editMessageReplyMarkup({
-			reply_markup: {
-				inline_keyboard: trocarLinhas(linhas, p.id, [desfazer]),
-			},
-		});
+		if (msg)
+			await this.#trocarTeclado(msg, trocarLinhas(linhas, p.id, [desfazer]));
 		await ctx.answerCallbackQuery({
 			text:
 				acao.tipo === "responder"
@@ -264,26 +268,56 @@ export class BotDecidas {
 					: ROTULO[acao.tipo],
 		});
 
-		// Passada a janela, o Desfazer da resposta não vale mais: tira o botão.
-		if (acao.tipo === "responder" && msg) {
+		if (acao.tipo === "responder" && msg)
+			this.#acompanharEnvio(msg, r.acaoId, p.id);
+	}
+
+	/** Troca os botões da mensagem e lembra como ficaram. */
+	async #trocarTeclado(msg: MensagemId, linhas: InlineKeyboardButton[][]) {
+		this.#teclados.set(chaveMsg(msg), linhas);
+		await this.bot.api.editMessageReplyMarkup(msg.chat.id, msg.message_id, {
+			reply_markup: { inline_keyboard: linhas },
+		});
+	}
+
+	/**
+	 * Passada a janela de Desfazer, o botão mostra o que aconteceu de verdade
+	 * com a resposta, até ela sair ou voltar pra fila.
+	 */
+	#acompanharEnvio(msg: MensagemId, acaoId: string, pendenciaId: string) {
+		const limite = Date.now() + LIMITE_ACOMPANHAR_MS;
+		let mostrado = "";
+		const olhar = async () => {
+			const [a] = await this.db
+				.select({ status: t.acao.status })
+				.from(t.acao)
+				.where(eq(t.acao.id, acaoId));
+			if (!a || a.status === "desfeita") return;
+			const { texto, dados, final } = botaoEnvio(a.status, acaoId, pendenciaId);
+			if (texto !== mostrado) {
+				const atual = this.#teclados.get(chaveMsg(msg)) ?? [];
+				await this.#trocarTeclado(
+					msg,
+					trocarLinhas(atual, acaoId, [{ text: texto, callback_data: dados }]),
+				);
+				mostrado = texto;
+			}
+			if (!final && Date.now() < limite) agendar(INTERVALO_ACOMPANHAR_MS);
+		};
+		const agendar = (ms: number) => {
 			setTimeout(() => {
-				const enviada = {
-					text: "📤 Enviada",
-					callback_data: "ok",
-				};
-				void this.bot.api
-					.editMessageReplyMarkup(msg.chat.id, msg.message_id, {
-						reply_markup: {
-							inline_keyboard: trocarLinhas(
-								trocarLinhas(linhas, p.id, [desfazer]),
-								r.acaoId,
-								[enviada],
-							),
-						},
-					})
-					.catch(() => {});
-			}, ATRASO_ENVIO_MS + 2000);
-		}
+				olhar().catch((e) => {
+					log("bot.acompanhar_falhou", {
+						acaoId,
+						erro: String(e).slice(0, 200),
+					});
+					// Recusa do Telegram (mensagem apagada etc.) não muda tentando de novo.
+					const recusou = e instanceof GrammyError && e.error_code !== 429;
+					if (!recusou && Date.now() < limite) agendar(INTERVALO_ACOMPANHAR_MS);
+				});
+			}, ms).unref();
+		};
+		agendar(ATRASO_ENVIO_MS + 2000);
 	}
 
 	/** Manda o Resumo do horário da vez, uma vez só (resumo_envio). */

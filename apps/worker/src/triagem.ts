@@ -1,4 +1,5 @@
 import type { MensagemRecebida } from "@decidas/core";
+import { suspeitar } from "@decidas/core/central/vida";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import {
@@ -175,20 +176,8 @@ export async function cicloTriagem(
 				dados: { trecho: cortarTrecho(c.mensagem.texto) },
 			});
 		}
-		for (const s of plano.suspeitas) {
-			await tx
-				.update(t.pendencia)
-				.set({
-					status: "suspeita",
-					respostaSuspeita: cortarTrecho(s.mensagem.texto),
-				})
-				.where(
-					and(
-						eq(t.pendencia.id, s.pendenciaId),
-						inArray(t.pendencia.status, ["aberta", "adiada"]),
-					),
-				);
-		}
+		for (const s of plano.suspeitas)
+			await suspeitar(tx, s.pendenciaId, cortarTrecho(s.mensagem.texto));
 		if (plano.recusados.length > 0) {
 			await tx.insert(t.evento).values({
 				tipo: "triagem.recusados",

@@ -29,6 +29,13 @@
 			"when": 1797903847115,
 			"tag": "0003_conectores",
 			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1797943190480,
+			"tag": "0004_vida_pendencia",
+			"breakpoints": true
 		}
 	]
 }

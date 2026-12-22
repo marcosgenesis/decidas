@@ -5,6 +5,14 @@ import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
  * (datas em ISO) porque atravessa as server functions.
  */
 
+export interface FalhaEnvioVM {
+	motivo: string;
+	/** Não dá pra saber se saiu: conferir na conversa antes de reenviar. */
+	incerta: boolean;
+	/** O que o usuário tinha confirmado, pra reenviar sem escrever de novo. */
+	texto: string;
+}
+
 export interface PendenciaVM {
 	id: string;
 	tipo: TipoPendencia;
@@ -25,7 +33,7 @@ export interface PendenciaVM {
 	/** Resposta do usuário fora do Decidas que levantou a Resolução Suspeita. */
 	respostaSuspeita: string | null;
 	/** A última Resposta enviada pelo Decidas falhou (e a Pendência voltou). */
-	falhaEnvio: string | null;
+	falhaEnvio: FalhaEnvioVM | null;
 	/** Link para abrir a conversa na Fonte, quando dá. */
 	link: string | null;
 	/** Sabemos quem é a pessoa na Fonte: dá pra marcá-la como VIP. */
