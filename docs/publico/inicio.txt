@@ -1,0 +1,7 @@
+Decidas
+
+Aplicativo pessoal, de uso privado de um único usuário (o próprio desenvolvedor).
+Organiza pedidos e decisões que chegam por Telegram e Gmail numa central de pendências.
+Não é oferecido ao público e não tem outros usuários.
+
+Contato: pelo e-mail de suporte exibido na tela de consentimento do Google.

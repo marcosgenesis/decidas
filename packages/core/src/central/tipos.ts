@@ -1,0 +1,93 @@
+import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
+
+/*
+ * O que a Central mostra e os comandos que ela aceita. Tudo serializável
+ * (datas em ISO) porque atravessa as server functions.
+ */
+
+export interface PendenciaVM {
+	id: string;
+	tipo: TipoPendencia;
+	status: StatusPendencia;
+	titulo: string;
+	trecho: string;
+	fonte: TipoFonte;
+	/** Nome da conversa ou assunto do e-mail. */
+	canal: string | null;
+	/** Pessoa cadastrada ou nome exibido na Fonte. */
+	pessoa: string;
+	vip: boolean;
+	prazo: string | null;
+	criadaEm: string;
+	cobrancas: number;
+	ultimaCobranca: { trecho: string; em: string } | null;
+	rascunhos: string[];
+	/** Resposta do usuário fora do Decidas que levantou a Resolução Suspeita. */
+	respostaSuspeita: string | null;
+	/** A última Resposta enviada pelo Decidas falhou (e a Pendência voltou). */
+	falhaEnvio: string | null;
+	/** Link para abrir a conversa na Fonte, quando dá. */
+	link: string | null;
+}
+
+export interface FonteVM {
+	fonte: TipoFonte;
+	ativo: boolean;
+	ultimaSincronizacao: string | null;
+	erro: string | null;
+}
+
+export interface CentralVM {
+	/** Pendências abertas na ordem de prioridade (inclui Adiamentos vencidos). */
+	fila: PendenciaVM[];
+	/** Resoluções Suspeitas esperando "isso resolveu?". */
+	suspeitas: PendenciaVM[];
+	adiadas: number;
+	/** Resolvidas desde a meia-noite — alimenta o "3 de 8". */
+	resolvidasHoje: number;
+	fontes: FonteVM[];
+	proximoResumo: string;
+	opcoesAdiamento: { rotulo: string; ate: string }[];
+	/** Instante em que a Central foi montada; a UI formata datas relativas a ele. */
+	agora: string;
+	/** true quando roda sem banco, com dados de demonstração. */
+	demonstracao: boolean;
+}
+
+export type Comando =
+	| { tipo: "responder"; pendenciaId: string; texto: string }
+	| { tipo: "adiar"; pendenciaId: string; ate: string }
+	| { tipo: "feito"; pendenciaId: string }
+	| { tipo: "descartar"; pendenciaId: string }
+	| { tipo: "confirmar_resolucao"; pendenciaId: string }
+	| { tipo: "reabrir"; pendenciaId: string };
+
+export interface ResultadoComando {
+	acaoId: string;
+	/** Até quando dá pra Desfazer sem efeito na Fonte. */
+	desfazerAte: string;
+}
+
+/** Respostas esperam isso antes de sair, para o Desfazer funcionar de verdade. */
+export const ATRASO_ENVIO_MS = 10_000;
+
+export interface RepoCentral {
+	carregar(agora: Date): Promise<CentralVM>;
+	executar(cmd: Comando, agora: Date): Promise<ResultadoComando>;
+	/** Volta a Pendência ao estado anterior; falha se a resposta já saiu. */
+	desfazer(acaoId: string, agora: Date): Promise<void>;
+}
+
+export class AcaoNaoDesfeita extends Error {
+	constructor(motivo: string) {
+		super(motivo);
+		this.name = "AcaoNaoDesfeita";
+	}
+}
+
+export class PendenciaNaoEncontrada extends Error {
+	constructor(id: string) {
+		super(`Pendência ${id} não encontrada`);
+		this.name = "PendenciaNaoEncontrada";
+	}
+}

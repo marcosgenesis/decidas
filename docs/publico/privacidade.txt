@@ -1,0 +1,15 @@
+Decidas — Política de Privacidade
+
+O Decidas é um aplicativo pessoal usado apenas pelo seu próprio desenvolvedor.
+
+Dados do Google acessados: mensagens do Gmail da conta do próprio usuário (leitura) e envio de respostas que ele mesmo confirma.
+
+Uso: os e-mails são lidos para identificar pendências (pedidos, decisões, promessas) e sugerir respostas. O texto completo das mensagens não é armazenado; ficam guardados apenas o título da pendência, um trecho curto e identificadores para evitar duplicidade.
+
+Compartilhamento: nenhum dado é vendido nem compartilhado com terceiros. O conteúdo é processado pelo Claude (Anthropic) na assinatura do próprio usuário para classificar as mensagens.
+
+Armazenamento: credenciais ficam no Keychain do computador do usuário; as pendências ficam num banco Supabase privado do usuário.
+
+Revogação: o acesso pode ser revogado a qualquer momento em https://myaccount.google.com/permissions.
+
+O uso de informações recebidas das APIs do Google segue a Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado.

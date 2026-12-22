@@ -1,0 +1,82 @@
+{
+	"referencia": "2026-12-21T13:00:00-03:00",
+	"pendencias_abertas": [
+		{
+			"id": "p1",
+			"titulo": "Mandar o relatório de churn de novembro",
+			"pessoa": "Ana Ribeiro",
+			"fonte": "telegram",
+			"conversa": "tg:ana"
+		}
+	],
+	"mensagens": [
+		{
+			"id": "m1",
+			"fonte": "telegram",
+			"conversa": "tg:ana",
+			"de": "Ana Ribeiro",
+			"quando": "2026-12-20T18:40",
+			"texto": "e aí, conseguiu olhar o relatório?",
+			"estilo_usuario": ["Oi Ana! Fechado, te mando já já", "Boa, valeu!"]
+		},
+		{
+			"id": "m2",
+			"fonte": "gmail",
+			"conversa": "gm:t123",
+			"de": "Carla Mendes <carla@contab.com>",
+			"quando": "2026-12-16T09:12",
+			"assunto": "NF dezembro — pendente",
+			"texto": "Bom dia! Preciso da nota fiscal referente a dezembro até o dia 21 pra fechar a competência. Obrigada!"
+		},
+		{
+			"id": "m3",
+			"fonte": "telegram",
+			"conversa": "tg:grupo-pagamentos",
+			"de": "Pedro Alves",
+			"quando": "2026-12-21T09:02",
+			"texto": "@usuario consegue revisar o PR #482 do checkout hoje? Queria subir amanhã."
+		},
+		{
+			"id": "m4",
+			"fonte": "telegram",
+			"conversa": "tg:lucas",
+			"de": "Lucas Ferreira",
+			"quando": "2026-12-21T07:10",
+			"texto": "Bora no churrasco sábado lá em casa? Confirma até quarta pra eu ver a carne."
+		},
+		{
+			"id": "m5",
+			"fonte": "telegram",
+			"conversa": "tg:maria",
+			"de": "usuário",
+			"quando": "2026-12-19T22:01",
+			"texto": "amanhã te mando o link daquele curso de Figma que eu fiz"
+		},
+		{
+			"id": "m6",
+			"fonte": "gmail",
+			"conversa": "gm:t555",
+			"de": "Nubank <no-reply@nubank.com.br>",
+			"quando": "2026-12-21T08:00",
+			"assunto": "Sua fatura fechou",
+			"texto": "Sua fatura de dezembro fechou no valor de R$ 1.234,56."
+		},
+		{
+			"id": "m7",
+			"fonte": "telegram",
+			"conversa": "tg:grupo-familia",
+			"de": "Tia Rosa",
+			"quando": "2026-12-21T10:00",
+			"texto": "Feliz natal antecipado pra todos!! 🎄"
+		},
+		{
+			"id": "m8",
+			"fonte": "gmail",
+			"conversa": "gm:t777",
+			"de": "João Martins <joao@lumen.tech>",
+			"quando": "2026-12-20T15:30",
+			"assunto": "Kickoff — projeto Atlas",
+			"texto": "Pra gente fechar a agenda do kickoff: fica melhor terça (23) às 14h ou segunda (29) às 10h?"
+		}
+	]
+}

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Gerado por apps/web/launchd/instalar.sh. Não edite os caminhos à mão. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.decidas.central</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__NODE__</string>
+		<string>--env-file-if-exists=__RAIZ__/.env</string>
+		<string>__RAIZ__/apps/web/.output/server/index.mjs</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__RAIZ__/apps/web</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__PATH__</string>
+		<key>HOME</key>
+		<string>__HOME__</string>
+		<key>NODE_ENV</key>
+		<string>production</string>
+		<!-- Só localhost; para abrir na rede, reinstale com DECIDAS_HOST=0.0.0.0. -->
+		<key>HOST</key>
+		<string>__HOST__</string>
+		<key>PORT</key>
+		<string>3000</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/decidas/central.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/decidas/central.log</string>
+</dict>
+</plist>

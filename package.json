@@ -1,0 +1,22 @@
+{
+	"name": "decidas",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@12.30.1",
+	"scripts": {
+		"dev": "pnpm --parallel --filter web --filter @decidas/worker dev",
+		"dev:web": "pnpm --filter web dev",
+		"dev:worker": "pnpm --filter @decidas/worker dev",
+		"typecheck": "pnpm -r typecheck",
+		"test": "vitest run",
+		"check": "biome check .",
+		"format": "biome format --write .",
+		"instalar": "sh apps/worker/launchd/instalar.sh && sh apps/web/launchd/instalar.sh",
+		"desinstalar": "sh apps/worker/launchd/instalar.sh --remover; sh apps/web/launchd/instalar.sh --remover"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.5",
+		"typescript": "^6.0.2",
+		"vitest": "^5.1.2"
+	}
+}

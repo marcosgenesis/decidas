@@ -1,0 +1,310 @@
+import { opcoesAdiamento } from "@decidas/core";
+import {
+	type AcaoBot,
+	codificarAcao,
+	decodificarAcao,
+	horarioSilencioso,
+	type MensagemBot,
+	mereceAlerta,
+	montarCartao,
+	montarResumo,
+	resumoDaVez,
+} from "@decidas/core/bot";
+import {
+	ATRASO_ENVIO_MS,
+	type Comando,
+	type PendenciaVM,
+} from "@decidas/core/central";
+import { RepoDrizzle } from "@decidas/core/central/drizzle";
+import type { Db } from "@decidas/core/db";
+import { tabelas as t } from "@decidas/core/db";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { Bot, type Context, InlineKeyboard } from "grammy";
+import type { InlineKeyboardButton } from "grammy/types";
+import { log } from "./log.ts";
+
+/*
+ * Bot do Decidas (ADR 0002: separado da sua conta). Só conversa com você —
+ * o dono é a conta conectada no Conector Telegram. Manda Resumos nos
+ * horários fixos e Alertas de Prazo hoje/VIP; os botões viram Ações.
+ */
+
+/** Mensagem mais velha que isso não vira Alerta (fica para o Resumo). */
+const JANELA_ALERTA_MS = 12 * 60 * 60 * 1000;
+
+const ROTULO: Record<Exclude<AcaoBot["tipo"], "ver" | "desfazer">, string> = {
+	feito: "✓ Feito",
+	amanha: "⏰ Amanhã cedo",
+	descartar: "✕ Descartada",
+	responder: "📤 Enviando",
+};
+
+function teclado(linhas: MensagemBot["botoes"]) {
+	const k = new InlineKeyboard();
+	for (const linha of linhas) {
+		for (const b of linha) k.text(b.texto, b.dados);
+		k.row();
+	}
+	return k;
+}
+
+const dadosDe = (b: InlineKeyboardButton) =>
+	"callback_data" in b ? b.callback_data : "";
+
+/** Troca as linhas que mencionam `id` por uma linha só (ou remove). */
+function trocarLinhas(
+	atual: InlineKeyboardButton[][],
+	id: string,
+	nova: InlineKeyboardButton[] | null,
+): InlineKeyboardButton[][] {
+	const r: InlineKeyboardButton[][] = [];
+	let trocou = false;
+	for (const linha of atual) {
+		if (!linha.some((b) => dadosDe(b).endsWith(id))) {
+			r.push(linha);
+			continue;
+		}
+		if (!trocou && nova) r.push(nova);
+		trocou = true;
+	}
+	return r;
+}
+
+export class BotDecidas {
+	bot: Bot;
+	db: Db;
+	repo: RepoDrizzle;
+	dono: number | null = null;
+
+	constructor(token: string, db: Db) {
+		this.db = db;
+		this.repo = new RepoDrizzle(db);
+		this.bot = new Bot(token);
+
+		// Só o dono; qualquer outra pessoa é ignorada em silêncio.
+		this.bot.use(async (ctx, next) => {
+			const dono = await this.obterDono();
+			if (dono && ctx.from?.id === dono) await next();
+		});
+		this.bot.command("start", (ctx) =>
+			ctx.reply(
+				"Oi! Vou te mandar aqui os Resumos (9h, 13h e 17h30 em dias úteis) e Alertas de Prazo hoje ou de Pessoas VIP. /resumo mostra a fila agora.",
+			),
+		);
+		this.bot.command("resumo", async (ctx) => {
+			const agora = new Date();
+			const vm = await this.repo.carregar(agora);
+			const msg = montarResumo(vm, agora, agora);
+			if (!msg) return ctx.reply("Nada esperando por você. 🎉");
+			await ctx.reply(msg.html, {
+				parse_mode: "HTML",
+				reply_markup: teclado(msg.botoes),
+			});
+		});
+		this.bot.on("callback_query:data", (ctx) => this.botao(ctx));
+		this.bot.catch((e) =>
+			log("bot.erro", { erro: String(e.error).slice(0, 300) }),
+		);
+	}
+
+	async obterDono(): Promise<number | null> {
+		if (this.dono) return this.dono;
+		const [c] = await this.db
+			.select({ conta: t.conector.conta })
+			.from(t.conector)
+			.where(eq(t.conector.fonte, "telegram"));
+		this.dono = c ? Number(c.conta) : null;
+		return this.dono;
+	}
+
+	iniciar() {
+		this.bot
+			.start({
+				drop_pending_updates: false,
+				onStart: (info) => log("bot.iniciado", { usuario: info.username }),
+			})
+			.catch((e) => log("bot.parou", { erro: String(e).slice(0, 300) }));
+	}
+
+	async parar() {
+		await this.bot.stop().catch(() => {});
+	}
+
+	async enviar(msg: MensagemBot) {
+		const dono = await this.obterDono();
+		if (!dono)
+			throw new Error("dono do bot desconhecido (Telegram não conectado)");
+		return this.bot.api.sendMessage(dono, msg.html, {
+			parse_mode: "HTML",
+			reply_markup: teclado(msg.botoes),
+			link_preview_options: { is_disabled: true },
+		});
+	}
+
+	async #pendencia(id: string, agora: Date): Promise<PendenciaVM | null> {
+		const vm = await this.repo.carregar(agora);
+		return vm.fila.find((p) => p.id === id) ?? null;
+	}
+
+	async botao(ctx: Context) {
+		const dados = ctx.callbackQuery?.data ?? "";
+		const acao = decodificarAcao(dados);
+		const msg = ctx.callbackQuery?.message;
+		const linhas = msg?.reply_markup?.inline_keyboard ?? [];
+		if (!acao) return ctx.answerCallbackQuery();
+		const agora = new Date();
+
+		if (acao.tipo === "desfazer") {
+			try {
+				await this.repo.desfazer(acao.acaoId, agora);
+				await ctx.editMessageReplyMarkup({
+					reply_markup: {
+						inline_keyboard: trocarLinhas(linhas, acao.acaoId, null),
+					},
+				});
+				return ctx.answerCallbackQuery({ text: "Desfeito: voltou pra fila." });
+			} catch (e) {
+				return ctx.answerCallbackQuery({
+					text: e instanceof Error ? e.message : "Não deu pra desfazer.",
+				});
+			}
+		}
+
+		const p = await this.#pendencia(acao.pendenciaId, agora);
+		if (!p) {
+			await ctx
+				.editMessageReplyMarkup({
+					reply_markup: {
+						inline_keyboard: trocarLinhas(linhas, acao.pendenciaId, null),
+					},
+				})
+				.catch(() => {});
+			return ctx.answerCallbackQuery({ text: "Essa já saiu da fila." });
+		}
+
+		if (acao.tipo === "ver") {
+			const cartao = montarCartao(p, agora);
+			await ctx.reply(cartao.html, {
+				parse_mode: "HTML",
+				reply_markup: teclado(cartao.botoes),
+			});
+			return ctx.answerCallbackQuery();
+		}
+
+		let cmd: Comando;
+		if (acao.tipo === "responder") {
+			const texto = p.rascunhos[acao.rascunho];
+			if (!texto) return ctx.answerCallbackQuery({ text: "Rascunho sumiu." });
+			cmd = { tipo: "responder", pendenciaId: p.id, texto };
+		} else if (acao.tipo === "amanha") {
+			const ate =
+				opcoesAdiamento(agora).find((o) => o.rotulo === "Amanhã de manhã")
+					?.ate ?? new Date(agora.getTime() + 24 * 60 * 60 * 1000);
+			cmd = { tipo: "adiar", pendenciaId: p.id, ate: ate.toISOString() };
+		} else {
+			cmd = { tipo: acao.tipo, pendenciaId: p.id };
+		}
+
+		const r = await this.repo.executar(cmd, agora);
+		const desfazer = {
+			text: `${ROTULO[acao.tipo]} · Desfazer`,
+			callback_data: codificarAcao({ tipo: "desfazer", acaoId: r.acaoId }),
+		};
+		await ctx.editMessageReplyMarkup({
+			reply_markup: {
+				inline_keyboard: trocarLinhas(linhas, p.id, [desfazer]),
+			},
+		});
+		await ctx.answerCallbackQuery({
+			text:
+				acao.tipo === "responder"
+					? "Envio em 10s. Dá pra desfazer até lá."
+					: ROTULO[acao.tipo],
+		});
+
+		// Passada a janela, o Desfazer da resposta não vale mais: tira o botão.
+		if (acao.tipo === "responder" && msg) {
+			setTimeout(() => {
+				const enviada = {
+					text: "📤 Enviada",
+					callback_data: "ok",
+				};
+				void this.bot.api
+					.editMessageReplyMarkup(msg.chat.id, msg.message_id, {
+						reply_markup: {
+							inline_keyboard: trocarLinhas(
+								trocarLinhas(linhas, p.id, [desfazer]),
+								r.acaoId,
+								[enviada],
+							),
+						},
+					})
+					.catch(() => {});
+			}, ATRASO_ENVIO_MS + 2000);
+		}
+	}
+
+	/** Manda o Resumo do horário da vez, uma vez só (resumo_envio). */
+	async cicloResumo(agora = new Date()) {
+		const horario = resumoDaVez(agora);
+		if (!horario) return;
+		const [reserva] = await this.db
+			.insert(t.resumoEnvio)
+			.values({ previstoPara: horario })
+			.onConflictDoNothing()
+			.returning({ id: t.resumoEnvio.id });
+		if (!reserva) return;
+		try {
+			const vm = await this.repo.carregar(agora);
+			const msg = montarResumo(vm, horario, agora);
+			if (msg) await this.enviar(msg);
+			await this.db
+				.update(t.resumoEnvio)
+				.set({
+					enviadoEm: new Date(),
+					pendencias: vm.fila.slice(0, 3).map((p) => p.id),
+				})
+				.where(eq(t.resumoEnvio.id, reserva.id));
+			log("bot.resumo", {
+				horario: horario.toISOString(),
+				pendencias: vm.fila.length,
+				enviado: !!msg,
+			});
+		} catch (e) {
+			// Libera a reserva pra tentar de novo no próximo ciclo.
+			await this.db
+				.delete(t.resumoEnvio)
+				.where(eq(t.resumoEnvio.id, reserva.id));
+			throw e;
+		}
+	}
+
+	/** Alerta imediato pra Pendência nova com Prazo hoje ou de Pessoa VIP. */
+	async cicloAlertas(agora = new Date()) {
+		if (horarioSilencioso(agora)) return;
+		const desde = new Date(agora.getTime() - JANELA_ALERTA_MS);
+		// Só mensagem recente: a Varredura Inicial não vira rajada de Alertas.
+		const candidatas = await this.db
+			.select({ id: t.pendencia.id })
+			.from(t.pendencia)
+			.where(
+				and(
+					eq(t.pendencia.status, "aberta"),
+					gt(t.pendencia.criadaEm, desde),
+					sql`not exists (select 1 from ${t.evento} a where a.pendencia_id = ${t.pendencia.id} and a.tipo = 'alerta')`,
+				),
+			);
+		if (candidatas.length === 0) return;
+
+		const vm = await this.repo.carregar(agora);
+		for (const { id } of candidatas) {
+			const p = vm.fila.find((x) => x.id === id);
+			if (!p || !mereceAlerta(p, agora)) continue;
+			await this.enviar(montarCartao(p, agora, { alerta: true }));
+			await this.db
+				.insert(t.evento)
+				.values({ pendenciaId: p.id, tipo: "alerta", dados: {} });
+			log("bot.alerta", { pendenciaId: p.id });
+		}
+	}
+}

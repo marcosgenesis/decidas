@@ -1,0 +1,116 @@
+import type { FonteVM } from "@decidas/core/central";
+import {
+	CheckmarkCircle02Icon,
+	Clock01Icon,
+	Logout01Icon,
+	RefreshIcon,
+	Settings02Icon,
+	StarIcon,
+	Target02Icon,
+	TickDouble02Icon,
+} from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import { cn } from "#/lib/cn";
+import { nomeFonte } from "#/lib/formato";
+import { Icone } from "../ui/icone";
+
+function Item({
+	icone,
+	rotulo,
+	ativo,
+	contagem,
+	children,
+	onClick,
+}: {
+	onClick?: () => void;
+	icone: IconSvgElement;
+	rotulo: string;
+	ativo?: boolean;
+	contagem?: number;
+	children?: React.ReactNode;
+}) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			title={rotulo}
+			aria-label={contagem ? `${rotulo} (${contagem})` : rotulo}
+			aria-current={ativo ? "page" : undefined}
+			className={cn(
+				"relative flex size-10 cursor-pointer items-center justify-center rounded-10 outline-none transition-colors duration-200 ease-out",
+				"focus-visible:shadow-button-important-focus",
+				ativo
+					? "bg-bg-weak-50 text-primary-base"
+					: "text-text-sub-600 hover:bg-bg-weak-50 hover:text-text-strong-950",
+			)}
+		>
+			<Icone icon={icone} />
+			{!!contagem && (
+				<span className="absolute -right-0.5 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-base px-1 text-subheading-2xs tabular-nums text-static-white shadow-[0_0_0_2px_#fff]">
+					{contagem}
+				</span>
+			)}
+			{children}
+		</button>
+	);
+}
+
+export function Marca({ className }: { className?: string }) {
+	return (
+		<span
+			className={cn(
+				"flex size-8 shrink-0 items-center justify-center rounded-10 bg-primary-base text-static-white shadow-fancy-buttons-primary",
+				className,
+			)}
+		>
+			<Icone icon={TickDouble02Icon} size={18} />
+		</span>
+	);
+}
+
+export function Trilho({
+	naFila,
+	adiadas,
+	fontes,
+	onSair,
+}: {
+	naFila: number;
+	adiadas: number;
+	fontes: FonteVM[];
+	onSair?: () => void;
+}) {
+	const comErro = fontes.filter((f) => f.erro || !f.ativo);
+	const sync =
+		fontes.length === 0
+			? "Nenhuma Fonte conectada"
+			: comErro.length
+				? `Problema em ${comErro.map((f) => nomeFonte(f.fonte)).join(" e ")}`
+				: `${fontes.map((f) => nomeFonte(f.fonte)).join(" e ")} sincronizados`;
+	return (
+		<aside className="flex w-[72px] shrink-0 flex-col items-center gap-6 bg-bg-white-0 py-5 shadow-[inset_-1px_0_0_var(--color-stroke-soft-200)]">
+			<Marca />
+			<nav className="flex flex-col gap-2" aria-label="Navegação">
+				<Item icone={Target02Icon} rotulo="Foco" ativo contagem={naFila} />
+				<Item icone={Clock01Icon} rotulo="Adiadas" contagem={adiadas} />
+				<Item icone={CheckmarkCircle02Icon} rotulo="Resolvidas" />
+				<Item icone={StarIcon} rotulo="Pessoas VIP" />
+			</nav>
+			<div className="mt-auto flex flex-col gap-2">
+				<Item icone={RefreshIcon} rotulo={sync}>
+					<span
+						className={cn(
+							"absolute right-[9px] top-[9px] size-2 rounded-full shadow-[0_0_0_2px_#fff]",
+							fontes.length === 0
+								? "bg-bg-sub-300"
+								: comErro.length
+									? "bg-warning-base"
+									: "bg-success-base",
+						)}
+					/>
+				</Item>
+				<Item icone={Settings02Icon} rotulo="Configurações" />
+				{onSair && <Item icone={Logout01Icon} rotulo="Sair" onClick={onSair} />}
+			</div>
+		</aside>
+	);
+}
