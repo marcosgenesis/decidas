@@ -39,6 +39,7 @@ export default defineConfig(({ mode }) => {
 		server: { host: process.env.DECIDAS_HOST ?? "127.0.0.1", port: 3000 },
 		// Keychain é módulo nativo: fica fora do bundle (ver nitro.config.ts).
 		ssr: { external: ["@napi-rs/keyring"] },
+		optimizeDeps: { exclude: ["@napi-rs/keyring"] },
 		plugins: [
 			nuvem && modulosDaCloudflare,
 			nitro(),
