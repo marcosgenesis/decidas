@@ -1,5 +1,7 @@
 import {
 	ATRASO_ENVIO_MS,
+	alvoDaPreferencia,
+	alvoDoComando,
 	type CentralVM,
 	type Comando,
 	type PendenciaVM,
@@ -31,7 +33,9 @@ import { Icone } from "#/components/ui/icone";
 import { Progresso } from "#/components/ui/progresso";
 import { criarFilaOtimista, maisNova, projetar } from "#/lib/fila-otimista";
 import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
-import { obterSessao, sair } from "#/server/auth";
+import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { novoToque } from "#/lib/toques";
+import { obterSessao } from "#/server/auth";
 import { agir, carregarCentral, desfazer, preferir } from "#/server/central";
 
 export const Route = createFileRoute("/")({
@@ -114,8 +118,11 @@ function Foco() {
 		ultimaAcao.current = t;
 		setMenuAberto(false);
 
+		const toque = novoToque(p, central.agora);
 		const salvo = filaOtimista.aplicar({ p, destino }, () =>
-			agir({ data: cmd }),
+			tocar(toque, alvoDoComando(cmd), (toque) =>
+				agir({ data: { ...cmd, toque } }),
+			),
 		);
 		salvo.catch((e) =>
 			avisar({
@@ -133,6 +140,7 @@ function Foco() {
 			desfazer: async () => {
 				setAviso(null);
 				if (origem === "fila") setFoco(p.id);
+				const toque = novoToque();
 				try {
 					await filaOtimista.aplicar(
 						{
@@ -140,7 +148,14 @@ function Foco() {
 							destino: origem,
 							antes: destino === "fila" ? undefined : destino,
 						},
-						async () => desfazer({ data: { acaoId: (await salvo).acaoId } }),
+						async () => {
+							const { acaoId } = await salvo;
+							return tocar(
+								toque,
+								{ tipo: "desfazer", pendenciaId: p.id, acaoId },
+								(toque) => desfazer({ data: { acaoId, toque } }),
+							);
+						},
 					);
 				} catch (e) {
 					avisar({
@@ -154,10 +169,14 @@ function Foco() {
 	}
 
 	/** VIP e Silenciar não tiram o cartão da tela; o Desfazer inverte. */
-	async function aplicarPreferencia(pref: Preferencia) {
+	async function aplicarPreferencia(p: PendenciaVM, pref: Preferencia) {
+		const salvar = (pref: Preferencia) =>
+			tocar(novoToque(p, central.agora), alvoDaPreferencia(pref), (toque) =>
+				preferir({ data: { ...pref, toque } }),
+			);
 		setOcupado(true);
 		try {
-			const { alvo } = await preferir({ data: pref });
+			const { alvo } = await salvar(pref);
 			const nome = pref.tipo === "vip" ? alvo : `“${alvo}”`;
 			avisar({
 				titulo:
@@ -179,7 +198,7 @@ function Foco() {
 				desfazer: async () => {
 					setAviso(null);
 					try {
-						await preferir({ data: { ...pref, ativo: !pref.ativo } });
+						await salvar({ ...pref, ativo: !pref.ativo });
 						await filaOtimista.atualizar();
 					} catch (e) {
 						avisar({
@@ -297,7 +316,7 @@ function Foco() {
 					central.demonstracao
 						? undefined
 						: async () => {
-								await sair();
+								await sairDaConta();
 								await router.navigate({ to: "/entrar" });
 							}
 				}
@@ -357,14 +376,14 @@ function Foco() {
 								onFeito={acoes.feito}
 								onDescartar={acoes.descartar}
 								onVip={(ativo) =>
-									aplicarPreferencia({
+									aplicarPreferencia(atual, {
 										tipo: "vip",
 										pendenciaId: atual.id,
 										ativo,
 									})
 								}
 								onSilenciar={(ativo) =>
-									aplicarPreferencia({
+									aplicarPreferencia(atual, {
 										tipo: "silenciar",
 										pendenciaId: atual.id,
 										ativo,

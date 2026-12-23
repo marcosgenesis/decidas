@@ -1,8 +1,9 @@
 import type { TipoFonte } from "@decidas/core";
-import type {
-	ComandoConector,
-	ConectorVM,
-	ContaConectorVM,
+import {
+	alvoDoConector,
+	type ComandoConector,
+	type ConectorVM,
+	type ContaConectorVM,
 } from "@decidas/core/central";
 import { manifestSlack } from "@decidas/core/slack";
 import {
@@ -41,7 +42,9 @@ import { Botao } from "#/components/ui/botao";
 import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
 import { haQuanto, nomeFonte } from "#/lib/formato";
-import { obterSessao, sair } from "#/server/auth";
+import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { novoToque } from "#/lib/toques";
+import { obterSessao } from "#/server/auth";
 import {
 	agirConectores,
 	carregarCentral,
@@ -154,7 +157,9 @@ function Conectores() {
 	) {
 		setOcupado(true);
 		try {
-			await agirConectores({ data: cmd });
+			await tocar(novoToque(), alvoDoConector(cmd), (toque) =>
+				agirConectores({ data: { ...cmd, toque } }),
+			);
 			if (a) avisar(a);
 			await router.invalidate();
 		} catch (e) {
@@ -212,8 +217,8 @@ function Conectores() {
 		});
 	}
 
-	async function sairDaConta() {
-		await sair();
+	async function irProLogin() {
+		await sairDaConta();
 		await router.navigate({ to: "/entrar" });
 	}
 
@@ -243,7 +248,7 @@ function Conectores() {
 				naFila={central.fila.length}
 				adiadas={central.adiadas}
 				fontes={central.fontes}
-				onSair={central.demonstracao ? undefined : sairDaConta}
+				onSair={central.demonstracao ? undefined : irProLogin}
 			/>
 			<main className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7 max-md:px-3 max-md:pb-4 max-md:pt-[calc(1rem+env(safe-area-inset-top))]">
 				<div className="flex w-full max-w-[760px] flex-col gap-5">
@@ -350,7 +355,7 @@ function Conectores() {
 						<Botao
 							variante="contorno"
 							className="self-center md:hidden"
-							onClick={sairDaConta}
+							onClick={irProLogin}
 						>
 							Sair da conta
 						</Botao>

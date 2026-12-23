@@ -95,4 +95,32 @@ export function quandoCobrou(iso: string, agora: Date): string {
 	return `${diaMes(d)} às ${hora(d)}`;
 }
 
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+
+/** "09:12". */
+export function horaCurta(d: string | Date): string {
+	const p = parede(new Date(d));
+	return `${doisDigitos(p.getUTCHours())}:${doisDigitos(p.getUTCMinutes())}`;
+}
+
+/** "09:12:40.020", pra comparar passos de uma mesma ação. */
+export function horaCheia(d: string | Date): string {
+	return parede(new Date(d)).toISOString().slice(11, 23);
+}
+
+/** Hora com milésimos no mesmo dia da referência; senão, "22/12, 18:22". */
+export function horaPerto(d: string | Date, referencia: string | Date): string {
+	const [a, b] = [new Date(d), new Date(referencia)];
+	return diasEntre(a, b) === 0 ? horaCheia(a) : `${diaMes(a)}, ${horaCurta(a)}`;
+}
+
+/** Título de um grupo de dias: "Hoje", "Ontem", "Segunda, 21/12". */
+export function rotuloDia(iso: string, agora: Date): string {
+	const d = new Date(iso);
+	const dias = diasEntre(d, agora);
+	if (dias === 0) return "Hoje";
+	if (dias === 1) return "Ontem";
+	return `${SEMANA_LONGA[diaDaSemana(d)]}, ${diaMes(d)}`;
+}
+
 export const primeiroNome = (nome: string) => nome.split(/\s+/)[0] ?? nome;

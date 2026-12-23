@@ -2,12 +2,14 @@ import { and, asc, eq, lte } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { acao, evento, mensagemVista, pendencia } from "../db/schema.ts";
 import type { StatusPendencia, TipoFonte } from "../dominio.ts";
+import { gravarAceito } from "./rastro.ts";
 import {
 	AcaoNaoDesfeita,
 	type Comando,
 	PendenciaNaoEncontrada,
 	type ResultadoComando,
 } from "./tipos.ts";
+import type { Toque } from "./toque.ts";
 import { estadoAnterior, exigirDesfazivel, transicao } from "./transicao.ts";
 
 /*
@@ -61,6 +63,7 @@ export function agir(
 	db: Db,
 	cmd: Comando,
 	agora: Date,
+	toque?: Toque,
 ): Promise<ResultadoComando> {
 	return db.transaction(async (tx) => {
 		const p = await travar(tx, cmd.pendenciaId);
@@ -89,15 +92,32 @@ export function agir(
 			})
 			.returning({ id: acao.id });
 		if (!a) throw new Error("falha ao registrar a ação");
-		await tx
-			.insert(evento)
-			.values({ pendenciaId: p.id, tipo: cmd.tipo, dados: { acaoId: a.id } });
+		// Juntos, pra não somar mais uma ida ao banco em cada clique.
+		await Promise.all([
+			tx.insert(evento).values({
+				pendenciaId: p.id,
+				tipo: cmd.tipo,
+				dados: { acaoId: a.id, versao },
+			}),
+			toque &&
+				gravarAceito(
+					tx,
+					toque,
+					{ tipo: cmd.tipo, pendenciaId: p.id, acaoId: a.id },
+					{ status: p.status, versao: p.versao },
+				),
+		]);
 		return { acaoId: a.id, desfazerAte: t.executarApos.toISOString() };
 	});
 }
 
 /** Volta ao estado de antes da ação, se ela ainda for a última mudança. */
-export function desfazer(db: Db, acaoId: string, agora: Date): Promise<void> {
+export function desfazer(
+	db: Db,
+	acaoId: string,
+	agora: Date,
+	toque?: Toque,
+): Promise<void> {
 	return db.transaction(async (tx) => {
 		const [alvo] = await tx
 			.select({ pendenciaId: acao.pendenciaId })
@@ -113,16 +133,23 @@ export function desfazer(db: Db, acaoId: string, agora: Date): Promise<void> {
 		if (!a) throw new AcaoNaoDesfeita("Ação não encontrada");
 		exigirDesfazivel(a, p.versao, agora);
 		// Volta a versão também: a ação de antes passa a ser a última de novo.
-		await mudar(tx, p.id, {
-			...estadoAnterior(a),
-			versao: Math.max(0, a.versao - 1),
-		});
+		const versao = Math.max(0, a.versao - 1);
+		await mudar(tx, p.id, { ...estadoAnterior(a), versao });
 		await tx.update(acao).set({ status: "desfeita" }).where(eq(acao.id, a.id));
-		await tx.insert(evento).values({
-			pendenciaId: p.id,
-			tipo: "desfeito",
-			dados: { acaoId: a.id },
-		});
+		await Promise.all([
+			tx.insert(evento).values({
+				pendenciaId: p.id,
+				tipo: "desfeito",
+				dados: { acaoId: a.id, versao },
+			}),
+			toque &&
+				gravarAceito(
+					tx,
+					toque,
+					{ tipo: "desfazer", pendenciaId: p.id, acaoId: a.id },
+					{ status: p.status, versao: p.versao },
+				),
+		]);
 	});
 }
 
@@ -137,14 +164,15 @@ export async function suspeitar(
 ): Promise<boolean> {
 	const p = await travar(tx, pendenciaId);
 	if (p.status !== "aberta" && p.status !== "adiada") return false;
+	const versao = p.versao + 1;
 	await mudar(tx, p.id, {
 		status: "suspeita",
-		versao: p.versao + 1,
+		versao,
 		respostaSuspeita: resposta,
 	});
 	await tx
 		.insert(evento)
-		.values({ pendenciaId: p.id, tipo: "suspeita", dados: {} });
+		.values({ pendenciaId: p.id, tipo: "suspeita", dados: { versao } });
 	return true;
 }
 
@@ -190,6 +218,13 @@ export function iniciarEnvio(db: Db, agora: Date): Promise<Envio | null> {
 				primeiraTentativaEm: l.a.primeiraTentativaEm ?? agora,
 			})
 			.where(eq(acao.id, l.a.id));
+		// As novas tentativas já aparecem pelo motivo de cada falha.
+		if (!l.a.primeiraTentativaEm)
+			await tx.insert(evento).values({
+				pendenciaId: l.a.pendenciaId,
+				tipo: "envio_iniciado",
+				dados: { acaoId: l.a.id },
+			});
 		return {
 			acaoId: l.a.id,
 			fonte: l.fonte,
@@ -226,7 +261,7 @@ export function concluirEnvio(
 		await tx.insert(evento).values({
 			pendenciaId: a.pendenciaId,
 			tipo: "enviada",
-			dados: { acaoId: envio.acaoId },
+			dados: { acaoId: envio.acaoId, mensagemId },
 		});
 	});
 }
@@ -260,6 +295,7 @@ export function falharEnvio(
 			.for("update");
 		if (!a) throw new Error(`envio ${acaoId} não estava em andamento`);
 
+		const erro = falha.motivo.slice(0, 300);
 		const desde = a.primeiraTentativaEm ?? agora;
 		if (
 			falha.tipo === "temporaria" &&
@@ -269,21 +305,26 @@ export function falharEnvio(
 				.update(acao)
 				.set({ status: "pendente" })
 				.where(eq(acao.id, a.id));
+			await tx.insert(evento).values({
+				pendenciaId: p.id,
+				tipo: "envio_adiado",
+				dados: { acaoId: a.id, erro },
+			});
 			return "retentar";
 		}
 
-		const erro = falha.motivo.slice(0, 300);
 		const incerta = falha.tipo === "incerta";
 		await tx
 			.update(acao)
 			.set({ status: incerta ? "incerta" : "falhou", erro })
 			.where(eq(acao.id, a.id));
 		// Sempre "aberta", mesmo que estivesse adiada: a falha precisa ser vista.
-		await mudar(tx, p.id, { status: "aberta", versao: p.versao + 1 });
+		const versao = p.versao + 1;
+		await mudar(tx, p.id, { status: "aberta", versao });
 		await tx.insert(evento).values({
 			pendenciaId: p.id,
 			tipo: incerta ? "envio_incerto" : "envio_falhou",
-			dados: { acaoId: a.id, erro },
+			dados: { acaoId: a.id, erro, versao },
 		});
 		return "devolvida";
 	});

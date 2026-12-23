@@ -1,4 +1,5 @@
 import type { TipoFonte } from "../dominio.ts";
+import type { Toque } from "./toque.ts";
 
 /*
  * Tela "Pessoas e conversas": quem é VIP e quais conversas estão silenciadas.
@@ -60,5 +61,8 @@ export type ComandoPessoas =
 export interface RepoPessoas {
 	carregarPessoas(): Promise<PessoasVM>;
 	/** Devolve a Pessoa afetada (para o Desfazer de "vip_contato"). */
-	executarPessoas(cmd: ComandoPessoas): Promise<{ pessoaId: string | null }>;
+	executarPessoas(
+		cmd: ComandoPessoas,
+		toque?: Toque,
+	): Promise<{ pessoaId: string | null }>;
 }

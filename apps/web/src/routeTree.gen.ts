@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ConectoresRouteImport } from './routes/conectores'
 import { Route as EntrarRouteImport } from './routes/entrar'
+import { Route as HistoricoRouteImport } from './routes/historico'
 import { Route as PessoasRouteImport } from './routes/pessoas'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 
@@ -30,6 +31,11 @@ const EntrarRoute = EntrarRouteImport.update({
   path: '/entrar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HistoricoRoute = HistoricoRouteImport.update({
+  id: '/historico',
+  path: '/historico',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PessoasRoute = PessoasRouteImport.update({
   id: '/pessoas',
   path: '/pessoas',
@@ -45,6 +51,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/conectores': typeof ConectoresRoute
   '/entrar': typeof EntrarRoute
+  '/historico': typeof HistoricoRoute
   '/pessoas': typeof PessoasRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -52,6 +59,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/conectores': typeof ConectoresRoute
   '/entrar': typeof EntrarRoute
+  '/historico': typeof HistoricoRoute
   '/pessoas': typeof PessoasRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -60,22 +68,42 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/conectores': typeof ConectoresRoute
   '/entrar': typeof EntrarRoute
+  '/historico': typeof HistoricoRoute
   '/pessoas': typeof PessoasRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/conectores' | '/entrar' | '/pessoas' | '/auth/callback'
+  fullPaths:
+    | '/'
+    | '/conectores'
+    | '/entrar'
+    | '/historico'
+    | '/pessoas'
+    | '/auth/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/conectores' | '/entrar' | '/pessoas' | '/auth/callback'
+  to:
+    | '/'
+    | '/conectores'
+    | '/entrar'
+    | '/historico'
+    | '/pessoas'
+    | '/auth/callback'
   id:
-    '__root__' | '/' | '/conectores' | '/entrar' | '/pessoas' | '/auth/callback'
+    | '__root__'
+    | '/'
+    | '/conectores'
+    | '/entrar'
+    | '/historico'
+    | '/pessoas'
+    | '/auth/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConectoresRoute: typeof ConectoresRoute
   EntrarRoute: typeof EntrarRoute
+  HistoricoRoute: typeof HistoricoRoute
   PessoasRoute: typeof PessoasRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
 }
@@ -103,6 +131,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/historico': {
+      id: '/historico'
+      path: '/historico'
+      fullPath: '/historico'
+      preLoaderRoute: typeof HistoricoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pessoas': {
       id: '/pessoas'
       path: '/pessoas'
@@ -124,6 +159,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConectoresRoute: ConectoresRoute,
   EntrarRoute: EntrarRoute,
+  HistoricoRoute: HistoricoRoute,
   PessoasRoute: PessoasRoute,
   AuthCallbackRoute: AuthCallbackRoute,
 }

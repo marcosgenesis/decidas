@@ -1,8 +1,11 @@
+import type { OrigemToque } from "@decidas/core/central";
 import { RepoDrizzle } from "@decidas/core/central/drizzle";
 import { criarDbNuvem } from "@decidas/core/db";
 import type { Keychain, Repo } from "./plataforma.server";
 
 /** A Central na Cloudflare (ADR 0007). Os tokens das Fontes não existem aqui. */
+
+export const origem: OrigemToque = "nuvem";
 
 /** Nunca demonstração: sem login configurado, recusa em vez de abrir. */
 export const dadosReais = (): boolean => true;

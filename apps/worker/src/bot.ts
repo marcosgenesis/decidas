@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { opcoesAdiamento } from "@decidas/core";
 import {
 	type AcaoBot,
@@ -16,14 +17,18 @@ import {
 } from "@decidas/core/bot";
 import {
 	ATRASO_ENVIO_MS,
+	alvoDaPreferencia,
 	type Comando,
 	type PendenciaVM,
+	type TipoToque,
+	type Toque,
 } from "@decidas/core/central";
 import { RepoDrizzle } from "@decidas/core/central/drizzle";
 import {
 	contasParaAvisar,
 	marcarAvisada,
 } from "@decidas/core/central/estado-conector";
+import { gravarRecusa } from "@decidas/core/central/rastro";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -43,6 +48,18 @@ const JANELA_ALERTA_MS = 12 * 60 * 60 * 1000;
 const INTERVALO_ACOMPANHAR_MS = 5000;
 /** Passa da janela de novas tentativas do envio (15 min). */
 const LIMITE_ACOMPANHAR_MS = 20 * 60 * 1000;
+
+/** O Bot não sabe o que a mensagem antiga mostrava: só quando você tocou. */
+const novoToque = (agora: Date): Toque => ({
+	id: randomUUID(),
+	em: agora.toISOString(),
+	dispositivo: null,
+	versao: null,
+	tela: null,
+	origem: "bot",
+	versaoServidor: null,
+	recebidoEm: agora,
+});
 
 type MensagemId = { chat: { id: number }; message_id: number };
 const chaveMsg = (m: MensagemId) => `${m.chat.id}:${m.message_id}`;
@@ -64,6 +81,14 @@ function teclado(linhas: MensagemBot["botoes"]) {
 		k.row();
 	}
 	return k;
+}
+
+function tipoToque(
+	a: Exclude<AcaoBot, { tipo: "ver" | "desfazer" }>,
+): TipoToque {
+	if (a.tipo === "vip" || a.tipo === "silenciar")
+		return alvoDaPreferencia(a).tipo;
+	return a.tipo === "amanha" ? "adiar" : a.tipo;
 }
 
 const dadosDe = (b: InlineKeyboardButton) =>
@@ -185,10 +210,11 @@ export class BotDecidas {
 		const linhas = msg?.reply_markup?.inline_keyboard ?? [];
 		if (!acao) return ctx.answerCallbackQuery();
 		const agora = new Date();
+		const toque = novoToque(agora);
 
 		if (acao.tipo === "desfazer") {
 			try {
-				await this.repo.desfazer(acao.acaoId, agora);
+				await this.repo.desfazer(acao.acaoId, agora, toque);
 				if (msg)
 					await this.#trocarTeclado(
 						msg,
@@ -209,6 +235,13 @@ export class BotDecidas {
 					msg,
 					trocarLinhas(linhas, acao.pendenciaId, null),
 				).catch(() => {});
+			if (acao.tipo !== "ver")
+				await gravarRecusa(
+					this.db,
+					toque,
+					{ tipo: tipoToque(acao), pendenciaId: acao.pendenciaId },
+					new Error("Essa já saiu da fila."),
+				).catch(() => {});
 			return ctx.answerCallbackQuery({ text: "Essa já saiu da fila." });
 		}
 
@@ -222,7 +255,7 @@ export class BotDecidas {
 		}
 
 		if (acao.tipo === "vip" || acao.tipo === "silenciar") {
-			const { alvo } = await this.repo.preferir(acao);
+			const { alvo } = await this.repo.preferir(acao, toque);
 			const novo =
 				acao.tipo === "vip"
 					? botaoVip(p.id, acao.ativo)
@@ -256,7 +289,7 @@ export class BotDecidas {
 			cmd = { tipo: acao.tipo, pendenciaId: p.id };
 		}
 
-		const r = await this.repo.executar(cmd, agora);
+		const r = await this.repo.executar(cmd, agora, toque);
 		const desfazer = {
 			text: `${ROTULO[acao.tipo]} · Desfazer`,
 			callback_data: codificarAcao({ tipo: "desfazer", acaoId: r.acaoId }),

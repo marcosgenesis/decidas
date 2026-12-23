@@ -89,6 +89,14 @@ _Avoid_: Push, notificação urgente
 A leitura retroativa de uma Fonte recém-conectada em busca de Pendências antigas.
 _Avoid_: Backfill, importação, sync inicial
 
+**Toque**:
+Cada vez que o usuário aciona algo na Central ou no Bot, com o que estava na tela naquela hora. Existe mesmo quando o pedido foi recusado ou nem chegou ao servidor.
+_Avoid_: Clique, evento, log
+
+**Histórico de ações**:
+A tela que mostra, pra cada Toque, por onde ele passou (Tela, Servidor, Banco, Mac, Fonte), onde parou e por quê.
+_Avoid_: Debug, auditoria, Registro
+
 ### Memória
 
 **Registro**:

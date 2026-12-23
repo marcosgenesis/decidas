@@ -1,6 +1,8 @@
 import type {
+	OrigemToque,
 	RepoCentral,
 	RepoConectores,
+	RepoHistorico,
 	RepoPessoas,
 } from "@decidas/core/central";
 import type { NomeSegredo } from "@decidas/core/segredos";
@@ -10,7 +12,9 @@ import type { NomeSegredo } from "@decidas/core/segredos";
  * arquivo por plataforma-nuvem.server.ts (ver vite.config.ts).
  */
 
-export type Repo = RepoCentral & RepoPessoas & RepoConectores;
+export type Repo = RepoCentral & RepoPessoas & RepoConectores & RepoHistorico;
+
+export const origem: OrigemToque = "mac";
 
 export interface Keychain {
 	ler(nome: NomeSegredo): Promise<string | null>;
@@ -32,10 +36,11 @@ export function abrirRepo(): Promise<Repo> {
 			]);
 			return new RepoDrizzle(criarDb());
 		}
-		const { RepoMemoria, pendenciasDemo } = await import(
+		const { RepoMemoria, historicoDemo, pendenciasDemo } = await import(
 			"@decidas/core/central"
 		);
-		return new RepoMemoria(pendenciasDemo(new Date()));
+		const agora = new Date();
+		return new RepoMemoria(pendenciasDemo(agora), true, historicoDemo(agora));
 	})();
 	return repo;
 }

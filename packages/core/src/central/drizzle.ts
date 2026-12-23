@@ -33,8 +33,14 @@ import {
 	executarComando,
 	listarContas,
 } from "./estado-conector.ts";
+import {
+	type HistoricoVM,
+	montarHistorico,
+	type RepoHistorico,
+} from "./historico.ts";
 import { montarCentral, type RegistroPendencia } from "./memoria.ts";
 import type { ComandoPessoas, PessoasVM, RepoPessoas } from "./pessoas.ts";
+import { comRastro, lerHistorico, relatar } from "./rastro.ts";
 import {
 	type CentralVM,
 	type Comando,
@@ -46,6 +52,14 @@ import {
 	type ResultadoComando,
 	SemContato,
 } from "./tipos.ts";
+import {
+	alvoDaPreferencia,
+	alvoDePessoas,
+	alvoDoComando,
+	alvoDoConector,
+	type Relato,
+	type Toque,
+} from "./toque.ts";
 import { agir, desfazer, type Tx } from "./vida.ts";
 
 /**
@@ -149,7 +163,9 @@ function resumirFontes(contas: ContaConector[]): FonteVM[] {
 }
 
 /** Repositório da Central no Supabase. O worker executa as ações pendentes. */
-export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
+export class RepoDrizzle
+	implements RepoCentral, RepoPessoas, RepoConectores, RepoHistorico
+{
 	private readonly db: Db;
 
 	constructor(db: Db) {
@@ -244,6 +260,7 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 				id: p.id,
 				tipo: p.tipo,
 				status: p.status,
+				versao: p.versao,
 				titulo: p.titulo,
 				trecho: p.trecho,
 				fonte: p.fonte,
@@ -274,15 +291,53 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 		});
 	}
 
-	executar(cmd: Comando, agora: Date): Promise<ResultadoComando> {
-		return agir(this.db, cmd, agora);
+	executar(
+		cmd: Comando,
+		agora: Date,
+		toque?: Toque,
+	): Promise<ResultadoComando> {
+		return comRastro(
+			this.db,
+			toque,
+			alvoDoComando(cmd),
+			() => agir(this.db, cmd, agora, toque),
+			"f",
+		);
 	}
 
-	desfazer(acaoId: string, agora: Date): Promise<void> {
-		return desfazer(this.db, acaoId, agora);
+	desfazer(acaoId: string, agora: Date, toque?: Toque): Promise<void> {
+		return comRastro(
+			this.db,
+			toque,
+			{ tipo: "desfazer", acaoId },
+			() => desfazer(this.db, acaoId, agora, toque),
+			"f",
+		);
 	}
 
-	async preferir(pref: Preferencia): Promise<{ alvo: string }> {
+	async carregarHistorico(agora: Date, codigo?: string): Promise<HistoricoVM> {
+		const linhas = await lerHistorico(this.db, agora, codigo);
+		return {
+			acoes: montarHistorico(linhas, agora),
+			agora: agora.toISOString(),
+			demonstracao: false,
+		};
+	}
+
+	relatar(
+		relatos: Relato[],
+		servidor: Pick<Toque, "origem" | "versaoServidor">,
+	): Promise<void> {
+		return relatar(this.db, relatos, servidor);
+	}
+
+	preferir(pref: Preferencia, toque?: Toque): Promise<{ alvo: string }> {
+		return comRastro(this.db, toque, alvoDaPreferencia(pref), () =>
+			this.#preferir(pref),
+		);
+	}
+
+	#preferir(pref: Preferencia): Promise<{ alvo: string }> {
 		return this.db.transaction(async (tx) => {
 			const [p] = await tx
 				.select()
@@ -376,8 +431,24 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 		return c?.contaId ?? null;
 	}
 
-	executarConector(cmd: ComandoConector, agora: Date): Promise<void> {
-		return executarComando(this.db, cmd, agora);
+	async executarConector(
+		cmd: ComandoConector,
+		agora: Date,
+		toque?: Toque,
+	): Promise<void> {
+		if (cmd.tipo === "registrar_conta" || !toque)
+			return executarComando(this.db, cmd, agora);
+		const alvo = alvoDoConector(cmd);
+		// Antes de rodar: remover apaga o nome da conta.
+		const conta = cmd.contaId
+			? (await listarContas(this.db, cmd.fonte)).find(
+					(c) => c.contaId === cmd.contaId,
+				)
+			: undefined;
+		alvo.nome = conta?.nome ?? null;
+		return comRastro(this.db, toque, alvo, () =>
+			executarComando(this.db, cmd, agora),
+		);
 	}
 
 	async carregarPessoas(): Promise<PessoasVM> {
@@ -462,7 +533,20 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 
 	async executarPessoas(
 		cmd: ComandoPessoas,
+		toque?: Toque,
 	): Promise<{ pessoaId: string | null }> {
+		const alvo = alvoDePessoas(cmd);
+		if (toque && cmd.tipo === "vip_pessoa") {
+			const [p] = await this.db
+				.select({ nome: pessoa.nome })
+				.from(pessoa)
+				.where(eq(pessoa.id, cmd.pessoaId));
+			alvo.nome = p?.nome ?? null;
+		}
+		return comRastro(this.db, toque, alvo, () => this.#executarPessoas(cmd));
+	}
+
+	#executarPessoas(cmd: ComandoPessoas): Promise<{ pessoaId: string | null }> {
 		return this.db.transaction(async (tx) => {
 			if (cmd.tipo === "vip_contato") {
 				const r = await vipPorContato(

@@ -1,4 +1,6 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { relatarAoVoltar } from "#/lib/registro-de-toques";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -30,6 +32,7 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+	useEffect(relatarAoVoltar, []);
 	return (
 		<html lang="pt-BR">
 			<head>

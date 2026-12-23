@@ -1,4 +1,5 @@
 import type { TipoFonte } from "../dominio.ts";
+import type { Toque } from "./toque.ts";
 
 /*
  * Tela "Conectores": de onde o Decidas lê e por onde avisa. A Central só
@@ -60,7 +61,11 @@ export type ComandoConector =
 
 export interface RepoConectores {
 	carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot" | "noMac">>;
-	executarConector(cmd: ComandoConector, agora: Date): Promise<void>;
+	executarConector(
+		cmd: ComandoConector,
+		agora: Date,
+		toque?: Toque,
+	): Promise<void>;
 	/** Id da sua conta no Telegram: é com ela que o Bot conversa. */
 	idTelegram(): Promise<string | null>;
 }

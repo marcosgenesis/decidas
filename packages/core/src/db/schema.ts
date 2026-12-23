@@ -12,6 +12,12 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
+import type {
+	OrigemToque,
+	Retrato,
+	TipoToque,
+	ToqueTela,
+} from "../central/toque.ts";
 
 /*
  * Banco do Decidas (Supabase/Postgres). Guarda Pendências e o mínimo para
@@ -236,6 +242,49 @@ export const evento = pgTable(
 		criadoEm: criadoEm(),
 	},
 	(t) => [index("evento_pendencia_idx").on(t.pendenciaId)],
+).enableRLS();
+
+/**
+ * Cada clique na Central ou no Bot, aceito ou não. Só `central/rastro.ts` lê e
+ * escreve aqui; nada do app depende do que está gravado.
+ */
+export const toque = pgTable(
+	"toque",
+	{
+		/** Criado na tela, antes de o pedido sair. */
+		id: uuid("id").primaryKey(),
+		tipo: text("tipo").$type<TipoToque>().notNull(),
+		pendenciaId: uuid("pendencia_id").references(() => pendencia.id, {
+			onDelete: "cascade",
+		}),
+		acaoId: uuid("acao_id").references(() => acao.id, { onDelete: "cascade" }),
+		fonte: fonteEnum("fonte"),
+		nome: text("nome"),
+		/** Resposta que não virou ação: sem isso, o que você escreveu se perderia. */
+		texto: text("texto"),
+		origem: text("origem").$type<OrigemToque>().notNull(),
+		dispositivo: text("dispositivo").$type<ToqueTela["dispositivo"]>(),
+		versaoTela: text("versao_tela"),
+		versaoServidor: text("versao_servidor"),
+		tela: jsonb("tela").$type<NonNullable<ToqueTela["tela"]>>(),
+		/** A Pendência no banco, logo antes da ação ou na hora da recusa. */
+		banco: jsonb("banco").$type<Retrato>(),
+		resultado: text("resultado")
+			.$type<"aceita" | "recusada" | "erro" | "nao_chegou">()
+			.notNull(),
+		erro: jsonb("erro").$type<{ nome: string; mensagem: string }>(),
+		/** Foi salva, mas a tela não ficou sabendo. */
+		respostaPerdida: boolean("resposta_perdida").notNull().default(false),
+		tocadoEm: timestamp("tocado_em", { withTimezone: true }).notNull(),
+		recebidoEm: timestamp("recebido_em", { withTimezone: true }),
+		/** Quando foi gravado, recusado ou deu erro. */
+		terminadoEm: timestamp("terminado_em", { withTimezone: true }),
+		criadoEm: criadoEm(),
+	},
+	(t) => [
+		index("toque_tocado_em_idx").on(t.tocadoEm),
+		index("toque_acao_idx").on(t.acaoId),
+	],
 ).enableRLS();
 
 /** Mensagens que passaram no pré-filtro e esperam a triagem em lote. */

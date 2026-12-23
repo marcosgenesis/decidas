@@ -1,9 +1,15 @@
 import { FONTES } from "@decidas/core";
-import type { ConectoresVM } from "@decidas/core/central";
+import {
+	type ConectoresVM,
+	TIPOS_TOQUE,
+	type Toque,
+	type ToqueTela,
+} from "@decidas/core/central";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { VERSAO_SITE } from "#/lib/versao";
 import { exigeLogin } from "./auth";
-import { abrirRepo, dadosReais, keychain } from "./plataforma.server";
+import { abrirRepo, dadosReais, keychain, origem } from "./plataforma.server";
 
 /*
  * Server functions da Central. De onde vêm os dados, e o que só existe no
@@ -13,6 +19,44 @@ import { abrirRepo, dadosReais, keychain } from "./plataforma.server";
 const SO_NO_MAC = "Isso só dá pra fazer na Central aberta no Mac.";
 
 const id = z.string().min(1).max(64);
+
+const curto = z.string().max(300);
+
+const toqueSchema = z.object({
+	id: z.uuid(),
+	em: z.iso.datetime(),
+	dispositivo: z.enum(["computador", "celular"]).nullable(),
+	versao: curto.nullable(),
+	tela: z
+		.object({
+			status: z.enum(["aberta", "adiada", "suspeita", "feita", "descartada"]),
+			versao: z.int(),
+			em: z.iso.datetime(),
+		})
+		.nullable(),
+});
+
+/**
+ * O toque vai junto do pedido. Se vier errado ou não vier (aba aberta desde uma
+ * versão antiga), a ação vale do mesmo jeito.
+ */
+const comToque = z.object({
+	toque: toqueSchema.optional().catch(undefined),
+});
+
+const doServidor = () => ({ origem, versaoServidor: VERSAO_SITE });
+
+function receber(t: ToqueTela | undefined): Toque {
+	const recebidoEm = new Date();
+	const vazio: ToqueTela = {
+		id: crypto.randomUUID(),
+		em: recebidoEm.toISOString(),
+		dispositivo: null,
+		versao: null,
+		tela: null,
+	};
+	return { ...(t ?? vazio), ...doServidor(), recebidoEm };
+}
 
 const comandoSchema = z.discriminatedUnion("tipo", [
 	z.object({
@@ -37,28 +81,34 @@ export const carregarCentral = createServerFn({ method: "GET" })
 
 export const agir = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
-	.validator(comandoSchema)
-	.handler(async ({ data }) => {
-		const r = await (await abrirRepo()).executar(data, new Date());
+	.validator(comandoSchema.and(comToque))
+	.handler(async ({ data: { toque, ...cmd } }) => {
+		const t = receber(toque);
+		const r = await (await abrirRepo()).executar(cmd, t.recebidoEm, t);
 		return { ...r, em: new Date().toISOString() };
 	});
 
 export const preferir = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(
-		z.object({
-			tipo: z.enum(["vip", "silenciar"]),
-			pendenciaId: id,
-			ativo: z.boolean(),
-		}),
+		z
+			.object({
+				tipo: z.enum(["vip", "silenciar"]),
+				pendenciaId: id,
+				ativo: z.boolean(),
+			})
+			.and(comToque),
 	)
-	.handler(async ({ data }) => (await abrirRepo()).preferir(data));
+	.handler(async ({ data: { toque, ...pref } }) =>
+		(await abrirRepo()).preferir(pref, receber(toque)),
+	);
 
 export const desfazer = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
-	.validator(z.object({ acaoId: id }))
+	.validator(z.object({ acaoId: id }).and(comToque))
 	.handler(async ({ data }) => {
-		await (await abrirRepo()).desfazer(data.acaoId, new Date());
+		const t = receber(data.toque);
+		await (await abrirRepo()).desfazer(data.acaoId, t.recebidoEm, t);
 		return { em: new Date().toISOString() };
 	});
 
@@ -72,29 +122,33 @@ const texto = z.string().trim().min(1).max(300);
 export const agirPessoas = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(
-		z.discriminatedUnion("tipo", [
-			z.object({
-				tipo: z.literal("vip_contato"),
-				fonte,
-				contatoId: texto,
-				nome: texto,
-				vip: z.boolean().optional(),
-			}),
-			z.object({
-				tipo: z.literal("vip_pessoa"),
-				pessoaId: id,
-				vip: z.boolean(),
-			}),
-			z.object({
-				tipo: z.literal("silenciar"),
-				fonte,
-				conversaId: texto,
-				nome: texto,
-				ativo: z.boolean(),
-			}),
-		]),
+		z
+			.discriminatedUnion("tipo", [
+				z.object({
+					tipo: z.literal("vip_contato"),
+					fonte,
+					contatoId: texto,
+					nome: texto,
+					vip: z.boolean().optional(),
+				}),
+				z.object({
+					tipo: z.literal("vip_pessoa"),
+					pessoaId: id,
+					vip: z.boolean(),
+				}),
+				z.object({
+					tipo: z.literal("silenciar"),
+					fonte,
+					conversaId: texto,
+					nome: texto,
+					ativo: z.boolean(),
+				}),
+			])
+			.and(comToque),
 	)
-	.handler(async ({ data }) => (await abrirRepo()).executarPessoas(data));
+	.handler(async ({ data: { toque, ...cmd } }) =>
+		(await abrirRepo()).executarPessoas(cmd, receber(toque)),
+	);
 
 export const carregarConectores = createServerFn({ method: "GET" })
 	.middleware([exigeLogin])
@@ -112,22 +166,25 @@ const contaId = z.string().trim().min(1).max(64);
 export const agirConectores = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(
-		z.discriminatedUnion("tipo", [
-			z.object({
-				tipo: z.literal("sincronizar"),
-				fonte,
-				contaId: contaId.optional(),
-			}),
-			z.object({
-				tipo: z.literal("pausar"),
-				fonte,
-				contaId: contaId.optional(),
-				pausado: z.boolean(),
-			}),
-			z.object({ tipo: z.literal("remover_conta"), fonte, contaId }),
-		]),
+		z
+			.discriminatedUnion("tipo", [
+				z.object({
+					tipo: z.literal("sincronizar"),
+					fonte,
+					contaId: contaId.optional(),
+				}),
+				z.object({
+					tipo: z.literal("pausar"),
+					fonte,
+					contaId: contaId.optional(),
+					pausado: z.boolean(),
+				}),
+				z.object({ tipo: z.literal("remover_conta"), fonte, contaId }),
+			])
+			.and(comToque),
 	)
-	.handler(async ({ data }) => {
+	.handler(async ({ data: { toque, ...data } }) => {
+		const t = receber(toque);
 		const repo = await abrirRepo();
 		if (data.tipo === "remover_conta" && dadosReais()) {
 			if (data.fonte !== "slack") throw new Error("Só workspaces do Slack");
@@ -135,8 +192,43 @@ export const agirConectores = createServerFn({ method: "POST" })
 			const { removerEquipeSlack } = await keychain.slack();
 			removerEquipeSlack(data.contaId);
 		}
-		await repo.executarConector(data, new Date());
+		await repo.executarConector(data, t.recebidoEm, t);
 	});
+
+export const carregarHistorico = createServerFn({ method: "GET" })
+	.middleware([exigeLogin])
+	.handler(async () => (await abrirRepo()).carregarHistorico(new Date()));
+
+const relatoSchema = z.object({
+	toque: toqueSchema,
+	alvo: z.object({
+		tipo: z.enum(TIPOS_TOQUE),
+		pendenciaId: id.nullish(),
+		acaoId: id.nullish(),
+		fonte: fonte.nullish(),
+		nome: curto.nullish(),
+		texto: z.string().max(4000).nullish(),
+	}),
+	erro: z.object({
+		mensagem: curto,
+		em: z.iso.datetime(),
+		rede: z.boolean(),
+	}),
+});
+
+/**
+ * O navegador conta os cliques que deram erro na tela (`lib/toques.ts`). Um
+ * relato estragado é descartado, pra não prender os outros na fila.
+ */
+export const relatarToques = createServerFn({ method: "POST" })
+	.middleware([exigeLogin])
+	.validator(z.array(relatoSchema.nullable().catch(null)).max(50))
+	.handler(async ({ data }) =>
+		(await abrirRepo()).relatar(
+			data.filter((r) => r !== null),
+			doServidor(),
+		),
+	);
 
 /** Tokens do Slack: validados no Slack e gravados só no Keychain deste Mac. */
 export const conectarSlack = createServerFn({ method: "POST" })

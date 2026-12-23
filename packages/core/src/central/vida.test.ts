@@ -113,7 +113,11 @@ describe("envio", () => {
 		expect(await iniciarEnvio(db, SAIDA)).toBeNull();
 		await concluirEnvio(db, e, "10:999", SAIDA);
 		expect((await ler(id))?.status).toBe("feita");
-		expect(await eventos(id)).toEqual(["responder", "enviada"]);
+		expect(await eventos(id)).toEqual([
+			"responder",
+			"envio_iniciado",
+			"enviada",
+		]);
 		expect(await db.select().from(mensagemVista)).toHaveLength(1);
 	});
 

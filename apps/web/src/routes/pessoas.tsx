@@ -1,9 +1,10 @@
 import type { TipoFonte } from "@decidas/core";
-import type {
-	CandidatoVipVM,
-	ComandoPessoas,
-	ConversaSilenciadaVM,
-	PessoaVipVM,
+import {
+	alvoDePessoas,
+	type CandidatoVipVM,
+	type ComandoPessoas,
+	type ConversaSilenciadaVM,
+	type PessoaVipVM,
 } from "@decidas/core/central";
 import {
 	InformationCircleIcon,
@@ -29,7 +30,9 @@ import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
 import { COR_FONTE } from "#/lib/fonte";
 import { haQuanto, nomeFonte } from "#/lib/formato";
-import { obterSessao, sair } from "#/server/auth";
+import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { novoToque } from "#/lib/toques";
+import { obterSessao } from "#/server/auth";
 import {
 	agirPessoas,
 	carregarCentral,
@@ -53,6 +56,11 @@ export const Route = createFileRoute("/pessoas")({
 });
 
 type Aba = "vip" | "silenciadas";
+
+const salvar = (cmd: ComandoPessoas) =>
+	tocar(novoToque(), alvoDePessoas(cmd), (toque) =>
+		agirPessoas({ data: { ...cmd, toque } }),
+	);
 
 function Pessoas() {
 	const { central, pessoas } = Route.useLoaderData();
@@ -80,14 +88,14 @@ function Pessoas() {
 	) {
 		setOcupado(true);
 		try {
-			const { pessoaId } = await agirPessoas({ data: cmd });
+			const { pessoaId } = await salvar(cmd);
 			avisar({
 				titulo,
 				descricao,
 				desfazer: async () => {
 					setAviso(null);
 					try {
-						await agirPessoas({ data: inverso(pessoaId) });
+						await salvar(inverso(pessoaId));
 						await router.invalidate();
 					} catch (e) {
 						avisar({
@@ -162,7 +170,7 @@ function Pessoas() {
 					central.demonstracao
 						? undefined
 						: async () => {
-								await sair();
+								await sairDaConta();
 								await router.navigate({ to: "/entrar" });
 							}
 				}

@@ -16,6 +16,7 @@ Feito por alguém com TDAH que perdia pedidos espalhados em vários canais.
 - **Resolve com um toque:** responder, adiar, "já fiz" ou descartar. A resposta sai como você, na conversa de origem, 10 segundos depois, com tempo de desfazer.
 - **Resumos no Telegram** às 9h, 13h e 17h30 em dias úteis, e alerta na hora para prazos de hoje e pessoas VIP.
 - **Não reenvia na dúvida:** se não dá pra saber se a resposta saiu, a pendência volta pra você conferir.
+- **Histórico de ações:** cada toque seu, por onde passou e onde parou, mesmo os que foram recusados ou nem chegaram ao servidor. `pnpm acao` mostra o mesmo no terminal.
 
 ## Antes de usar
 
@@ -23,7 +24,7 @@ Feito por alguém com TDAH que perdia pedidos espalhados em vários canais.
 - O worker roda **só no macOS** (launchd e Keychain) e precisa do Mac ligado.
 - A triagem usa o [Claude Code](https://claude.com/claude-code) com a **sua assinatura**. As mensagens que passam no pré-filtro são enviadas ao Claude.
 - O Telegram é lido **com a sua conta**, não com um bot. A sessão dá acesso total a ela e fica só no Keychain. Uso fora do padrão pode levar o Telegram a limitar a conta.
-- O texto completo das mensagens fica no banco só enquanto espera a triagem. Depois ficam o título, um trecho curto, os rascunhos e as respostas que você enviou.
+- O texto completo das mensagens fica no banco só enquanto espera a triagem. Depois ficam o título, um trecho curto, os rascunhos e as respostas que você escreveu, inclusive as que não saíram.
 - Telas e prompts são em português, e o fuso é fixo em São Paulo (`packages/core/src/fuso.ts`).
 
 ## Ver funcionando

@@ -10,6 +10,7 @@
 		"./central": "./src/central/index.ts",
 		"./central/drizzle": "./src/central/drizzle.ts",
 		"./central/estado-conector": "./src/central/estado-conector.ts",
+		"./central/rastro": "./src/central/rastro.ts",
 		"./central/vida": "./src/central/vida.ts",
 		"./telegram": "./src/telegram/index.ts",
 		"./formato": "./src/formato.ts",

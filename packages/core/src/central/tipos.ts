@@ -1,4 +1,5 @@
 import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
+import type { Toque } from "./toque.ts";
 
 /*
  * O que a Central mostra e os comandos que ela aceita. Tudo serializável
@@ -17,6 +18,8 @@ export interface PendenciaVM {
 	id: string;
 	tipo: TipoPendencia;
 	status: StatusPendencia;
+	/** Sobe a cada mudança de status; diz se a tela estava atrasada. */
+	versao: number;
 	titulo: string;
 	trecho: string;
 	fonte: TipoFonte;
@@ -91,11 +94,12 @@ export const ATRASO_ENVIO_MS = 10_000;
 
 export interface RepoCentral {
 	carregar(agora: Date): Promise<CentralVM>;
-	executar(cmd: Comando, agora: Date): Promise<ResultadoComando>;
+	/** Com `toque`, o clique entra no Histórico de ações, aceito ou recusado. */
+	executar(cmd: Comando, agora: Date, toque?: Toque): Promise<ResultadoComando>;
 	/** Volta a Pendência ao estado anterior; falha se a resposta já saiu. */
-	desfazer(acaoId: string, agora: Date): Promise<void>;
+	desfazer(acaoId: string, agora: Date, toque?: Toque): Promise<void>;
 	/** Marca a pessoa como VIP ou silencia a conversa; devolve o nome do alvo. */
-	preferir(pref: Preferencia): Promise<{ alvo: string }>;
+	preferir(pref: Preferencia, toque?: Toque): Promise<{ alvo: string }>;
 }
 
 export class SemContato extends Error {

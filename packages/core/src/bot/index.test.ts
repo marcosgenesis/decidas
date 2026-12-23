@@ -33,6 +33,7 @@ const pend = (o: Partial<PendenciaVM> = {}): PendenciaVM => ({
 	rascunhos: ["Vejo hoje à tarde", "Só consigo na quinta"],
 	respostaSuspeita: null,
 	falhaEnvio: null,
+	versao: 0,
 	link: null,
 	podeVip: true,
 	emGrupo: false,

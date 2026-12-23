@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -13,11 +14,24 @@ const modulosDaCloudflare: Plugin = {
 		id.startsWith("cloudflare:") ? { id, external: true } : null,
 };
 
+/** Commit do que está sendo montado; "+" quando há mudança sem commit. */
+function versaoDoSite(): string {
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { encoding: "utf8" }).trim();
+	try {
+		const mudou = git("status", "--porcelain", "--untracked-files=no");
+		return git("rev-parse", "--short=7", "HEAD") + (mudou ? "+" : "");
+	} catch {
+		return "desconhecida";
+	}
+}
+
 export default defineConfig(({ mode }) => {
 	// O .env fica na raiz do monorepo e é compartilhado com o worker.
 	Object.assign(process.env, loadEnv(mode, "../..", ""));
 	const nuvem = process.env.DECIDAS_ALVO === "nuvem";
 	return {
+		define: { __VERSAO_SITE__: JSON.stringify(versaoDoSite()) },
 		resolve: {
 			tsconfigPaths: true,
 			alias: nuvem

@@ -6,6 +6,7 @@
 		"dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
 		"start": "node --env-file-if-exists=../../.env src/index.ts",
 		"typecheck": "tsc --noEmit",
+		"acao": "node --env-file=../../.env src/ver-acao.ts",
 		"segredo": "node src/guardar-segredo.ts",
 		"telegram:login": "node src/telegram/login.ts",
 		"telegram:simular": "node src/telegram/simular.ts",

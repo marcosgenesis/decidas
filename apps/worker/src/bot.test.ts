@@ -108,3 +108,15 @@ it("responde pelo botão mesmo se a triagem marcou suspeita depois", async () =>
 	const acoes = await db.select().from(t.acao);
 	expect(acoes).toMatchObject([{ status: "pendente", texto: "oi" }]);
 });
+
+it("o toque no Bot entra no Histórico, valendo ou não", async () => {
+	const id = ids[0] as string;
+	const feito = codificarAcao({ tipo: "feito", pendenciaId: id });
+	await tocar(feito);
+	await tocar(feito);
+	const { acoes } = await bot.repo.carregarHistorico(new Date());
+	expect(acoes.map((a) => `${a.origem}:${a.resultado}`).sort()).toEqual([
+		"Bot:recusada",
+		"Bot:salva",
+	]);
+});

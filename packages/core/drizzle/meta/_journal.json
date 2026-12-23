@@ -43,6 +43,13 @@
 			"when": 1797944323961,
 			"tag": "0005_estado_conector",
 			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1798046460984,
+			"tag": "0006_toque",
+			"breakpoints": true
 		}
 	]
 }

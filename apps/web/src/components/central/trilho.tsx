@@ -9,12 +9,15 @@ import {
 	StarIcon,
 	Target02Icon,
 	TickDouble02Icon,
+	WorkHistoryIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "#/lib/cn";
 import { nomeFonte } from "#/lib/formato";
 import { Icone } from "../ui/icone";
+
+type Rota = "/" | "/pessoas" | "/conectores" | "/historico";
 
 function Item({
 	icone,
@@ -27,7 +30,7 @@ function Item({
 }: {
 	onClick?: () => void;
 	/** Rota: vira link em vez de botão. */
-	para?: "/" | "/pessoas" | "/conectores";
+	para?: Rota;
 	icone: IconSvgElement;
 	rotulo: string;
 	ativo?: boolean;
@@ -79,7 +82,7 @@ function Aba({
 }: {
 	icone: IconSvgElement;
 	rotulo: string;
-	para: "/" | "/pessoas" | "/conectores";
+	para: Rota;
 	ativo: boolean;
 	contagem?: number;
 	/** Cor do ponto de estado das Fontes. */
@@ -135,7 +138,7 @@ export function Trilho({
 	onSair,
 	pagina = "foco",
 }: {
-	pagina?: "foco" | "pessoas" | "conectores";
+	pagina?: "foco" | "pessoas" | "conectores" | "historico";
 	naFila: number;
 	adiadas: number;
 	fontes: FonteVM[];
@@ -180,6 +183,12 @@ export function Trilho({
 					ativo={pagina === "conectores"}
 					ponto={corSync}
 				/>
+				<Aba
+					icone={WorkHistoryIcon}
+					rotulo="Histórico"
+					para="/historico"
+					ativo={pagina === "historico"}
+				/>
 			</nav>
 			<aside className="flex w-[72px] shrink-0 flex-col items-center gap-6 bg-bg-white-0 py-5 shadow-[inset_-1px_0_0_var(--color-stroke-soft-200)] max-md:hidden">
 				<Marca />
@@ -204,6 +213,12 @@ export function Trilho({
 						rotulo="Conectores"
 						para="/conectores"
 						ativo={pagina === "conectores"}
+					/>
+					<Item
+						icone={WorkHistoryIcon}
+						rotulo="Histórico de ações"
+						para="/historico"
+						ativo={pagina === "historico"}
 					/>
 				</nav>
 				<div className="mt-auto flex flex-col gap-2">
