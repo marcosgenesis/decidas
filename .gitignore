@@ -12,3 +12,4 @@ dist
 !.env.example
 .DS_Store
 .milagre
+apps/web/cloudflare/hyperdrive-id

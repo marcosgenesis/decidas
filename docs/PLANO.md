@@ -91,7 +91,7 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - [ ] Resolução Suspeita quando você responde fora do Decidas.
 
 ### Fase 4 — Bot: Resumo e Alertas
-- [x] Bot grammY preso ao seu chat ID (@decidas_a6fbd4_bot, criado pelo script `telegram:criar-bot`; token no Keychain).
+- [x] Bot grammY preso ao seu chat ID (criado pelo script `telegram:criar-bot`; token no Keychain).
 - [x] Resumo 9h/13h/17h30 dias úteis (top 3 + total), atrasado até 3h se o Mac dormiu; fila vazia não manda nada. `/resumo` mostra na hora.
 - [x] Botões inline = Ações Sugeridas (Responder com rascunho, Já fiz, Amanhã, Descartar, Desfazer); Alerta imediato para Prazo hoje/VIP, nunca entre 22h e 8h.
 

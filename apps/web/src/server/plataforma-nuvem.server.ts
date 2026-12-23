@@ -2,7 +2,7 @@ import { RepoDrizzle } from "@decidas/core/central/drizzle";
 import { criarDbNuvem } from "@decidas/core/db";
 import type { Keychain, Repo } from "./plataforma.server";
 
-/** A Central em decidas.app (ADR 0007). Os tokens das Fontes não existem aqui. */
+/** A Central na Cloudflare (ADR 0007). Os tokens das Fontes não existem aqui. */
 
 /** Nunca demonstração: sem login configurado, recusa em vez de abrir. */
 export const dadosReais = (): boolean => true;

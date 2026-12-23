@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publica a Central em https://decidas.app (ADR 0007).
+# Publica a Central na Cloudflare, no domínio DECIDAS_DOMINIO do .env (ADR 0007).
 # Uso: pnpm publicar   |   na primeira vez: pnpm --filter web exec wrangler login --use-keyring
 # Lê o .env da raiz; os valores vão pra Cloudflare como segredos, nunca pro pacote.
 set -eu
@@ -10,6 +10,13 @@ RAIZ="$(cd "$WEB/../.." && pwd)"
 # O log do wrangler guardaria a linha de comando com a senha do banco.
 export WRANGLER_HIDE_BANNER=true WRANGLER_SEND_METRICS=false WRANGLER_WRITE_LOGS=false
 cd "$WEB"
+
+DECIDAS_DOMINIO="$(node --env-file="$RAIZ/.env" -p 'process.env.DECIDAS_DOMINIO ?? ""')"
+if [ -z "$DECIDAS_DOMINIO" ]; then
+	echo "Falta DECIDAS_DOMINIO no .env (um domínio seu que já está na Cloudflare)."
+	exit 1
+fi
+export DECIDAS_DOMINIO
 
 # A conexão com o banco (senha incluída) fica no Hyperdrive; aqui só o id dela.
 HYPERDRIVE="$AQUI/hyperdrive-id"

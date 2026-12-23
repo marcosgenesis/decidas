@@ -7,7 +7,7 @@ const CABECALHOS = {
 	"Referrer-Policy": "same-origin",
 };
 
-/** decidas.app (ADR 0007). Segredos ficam na Cloudflare, nunca aqui. */
+/** Central fora do Mac (ADR 0007). Segredos ficam na Cloudflare, nunca aqui. */
 const nuvem = defineConfig({
 	preset: "cloudflare_module",
 	compatibilityDate: "2026-12-17",
@@ -17,7 +17,9 @@ const nuvem = defineConfig({
 		nodeCompat: true,
 		wrangler: {
 			name: "decidas-central",
-			routes: [{ pattern: "decidas.app", custom_domain: true }],
+			routes: [
+				{ pattern: process.env.DECIDAS_DOMINIO ?? "", custom_domain: true },
+			],
 			workers_dev: false,
 			preview_urls: false,
 			// Perto do banco (Supabase em us-west-2): cada ação faz várias idas a ele.
