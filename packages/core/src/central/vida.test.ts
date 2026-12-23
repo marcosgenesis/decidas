@@ -68,6 +68,41 @@ async function comecar(agora = SAIDA) {
 	return e;
 }
 
+describe("a triagem marca suspeita com o cartão aberto na tela", () => {
+	const suspeitarDe = (id: string) =>
+		db.transaction((tx) => suspeitar(tx, id, "vou checar"));
+
+	it("a Resposta confirmada sai mesmo assim", async () => {
+		const id = await criar();
+		await suspeitarDe(id);
+		await responder(id);
+		expect(await comecar()).toMatchObject({ texto: "Mando às 15h" });
+		expect((await ler(id))?.status).toBe("feita");
+	});
+
+	it.each([
+		["feito", "feita"],
+		["descartar", "descartada"],
+	] as const)("%s vale", async (tipo, status) => {
+		const id = await criar();
+		await suspeitarDe(id);
+		await repo.executar({ tipo, pendenciaId: id }, AGORA);
+		expect((await ler(id))?.status).toBe(status);
+	});
+
+	it("adiar vale, e Desfazer volta a perguntar se resolveu", async () => {
+		const id = await criar();
+		await suspeitarDe(id);
+		const { acaoId } = await adiar(id, depois(HORA));
+		expect((await ler(id))?.status).toBe("adiada");
+		await repo.desfazer(acaoId, AGORA);
+		expect(await ler(id)).toMatchObject({
+			status: "suspeita",
+			respostaSuspeita: "vou checar",
+		});
+	});
+});
+
 describe("envio", () => {
 	it("só sai depois da janela de Desfazer e uma vez só", async () => {
 		const id = await criar();

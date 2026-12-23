@@ -225,7 +225,7 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 				.where(
 					and(inArray(acao.pendenciaId, abertas), ne(acao.status, "desfeita")),
 				)
-				.orderBy(desc(acao.criadoEm));
+				.orderBy(desc(acao.criadoEm), desc(acao.versao));
 			const vistas = new Set<string>();
 			for (const a of acoes) {
 				if (vistas.has(a.pendenciaId)) continue;

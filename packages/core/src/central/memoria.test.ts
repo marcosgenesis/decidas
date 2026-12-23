@@ -68,10 +68,10 @@ describe("RepoMemoria", () => {
 		).rejects.toBeInstanceOf(AcaoNaoDesfeita);
 	});
 
-	it("Resolução Suspeita só sai por confirmação ou reabertura", async () => {
+	it("só dá pra reabrir Resolução Suspeita, e ela volta pra fila", async () => {
 		const repo = novoRepo();
 		await expect(
-			repo.executar({ tipo: "feito", pendenciaId: "demo-suspeita" }, agora),
+			repo.executar({ tipo: "reabrir", pendenciaId: "demo-nf" }, agora),
 		).rejects.toBeInstanceOf(TransicaoInvalida);
 		await repo.executar(
 			{ tipo: "reabrir", pendenciaId: "demo-suspeita" },

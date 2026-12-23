@@ -9,7 +9,15 @@ export interface Transicao {
 	resolvida: boolean;
 }
 
-const DE_ABERTA: ReadonlySet<StatusPendencia> = new Set(["aberta", "adiada"]);
+/**
+ * Inclui "suspeita": a triagem pode suspeitar enquanto o cartão está na sua
+ * tela, e o que você decidiu vale mais que o palpite dela.
+ */
+const POR_RESOLVER: ReadonlySet<StatusPendencia> = new Set([
+	"aberta",
+	"adiada",
+	"suspeita",
+]);
 
 export class TransicaoInvalida extends Error {
 	constructor(cmd: Comando["tipo"], status: StatusPendencia) {
@@ -30,7 +38,7 @@ export function transicao(
 	};
 	switch (cmd.tipo) {
 		case "responder":
-			exige(DE_ABERTA);
+			exige(POR_RESOLVER);
 			return {
 				novoStatus: "feita",
 				adiadaAte: null,
@@ -38,7 +46,7 @@ export function transicao(
 				resolvida: true,
 			};
 		case "adiar": {
-			exige(DE_ABERTA);
+			exige(POR_RESOLVER);
 			const ate = new Date(cmd.ate);
 			if (Number.isNaN(ate.getTime()) || ate <= agora)
 				throw new Error("Adiamento precisa ser no futuro");
@@ -50,10 +58,10 @@ export function transicao(
 			};
 		}
 		case "feito":
-			exige(DE_ABERTA);
+			exige(POR_RESOLVER);
 			return { ...imediato, novoStatus: "feita", resolvida: true };
 		case "descartar":
-			exige(DE_ABERTA);
+			exige(POR_RESOLVER);
 			return { ...imediato, novoStatus: "descartada", resolvida: true };
 		case "confirmar_resolucao":
 			exige(new Set(["suspeita"]));

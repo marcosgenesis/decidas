@@ -175,7 +175,7 @@ export class BotDecidas {
 
 	async #pendencia(id: string, agora: Date): Promise<PendenciaVM | null> {
 		const vm = await this.repo.carregar(agora);
-		return vm.fila.find((p) => p.id === id) ?? null;
+		return [...vm.fila, ...vm.suspeitas].find((p) => p.id === id) ?? null;
 	}
 
 	async botao(ctx: Context) {

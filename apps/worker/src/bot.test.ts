@@ -3,6 +3,7 @@ import { ATRASO_ENVIO_MS } from "@decidas/core/central";
 import type { Db } from "@decidas/core/db";
 import { tabelas as t } from "@decidas/core/db";
 import { criarDbTeste } from "@decidas/core/db/teste";
+import { eq } from "drizzle-orm";
 import type { Context } from "grammy";
 import type { InlineKeyboardButton } from "grammy/types";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -93,4 +94,17 @@ it("mostra Enviando e só depois o que aconteceu, sem mexer nas outras", async (
 	// O próximo olhar é agendado depois da edição anterior.
 	await new Promise((r) => setImmediate(r));
 	await passar(5000, ["⚠️ Não saiu · Ver", outra]);
+});
+
+it("responde pelo botão mesmo se a triagem marcou suspeita depois", async () => {
+	const id = ids[0] as string;
+	await db
+		.update(t.pendencia)
+		.set({ status: "suspeita" })
+		.where(eq(t.pendencia.id, id));
+	await tocar(
+		codificarAcao({ tipo: "responder", pendenciaId: id, rascunho: 0 }),
+	);
+	const acoes = await db.select().from(t.acao);
+	expect(acoes).toMatchObject([{ status: "pendente", texto: "oi" }]);
 });
