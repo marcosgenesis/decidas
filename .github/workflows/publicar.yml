@@ -1,0 +1,60 @@
+# Todo push e pull request passa pelos testes. Push na main também publica a
+# Central na Cloudflare (ADR 0007). O worker continua sendo instalado no Mac.
+name: Testar e publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  publicar:
+    needs: testar
+    # Num fork, só roda depois que o dono configurar a própria conta.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DECIDAS_DOMINIO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # As chaves ficam neste ambiente, que só a main pode usar.
+    environment:
+      name: producao
+      url: https://${{ vars.DECIDAS_DOMINIO }}
+    # Um por vez; um push novo espera em vez de cortar a publicação no meio.
+    concurrency:
+      group: publicar
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Sem cache aqui: o que vai pro ar é instalado do zero.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm publicar
+        env:
+          DECIDAS_DOMINIO: ${{ vars.DECIDAS_DOMINIO }}
+          DECIDAS_HYPERDRIVE_ID: ${{ secrets.DECIDAS_HYPERDRIVE_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

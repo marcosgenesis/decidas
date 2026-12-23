@@ -93,6 +93,8 @@ pnpm --filter web exec wrangler login --use-keyring
 pnpm publicar
 ```
 
+Pra publicar sozinho a cada push na `main`, crie no GitHub a variável `DECIDAS_DOMINIO` e o ambiente `producao` com os segredos `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `DECIDAS_HYPERDRIVE_ID` (o conteúdo de `apps/web/cloudflare/hyperdrive-id`). Faça a primeira publicação do Mac: é ela que cria a conexão com o banco e guarda as chaves do login na Cloudflare.
+
 ## Como é por dentro
 
 | Pasta | Papel |

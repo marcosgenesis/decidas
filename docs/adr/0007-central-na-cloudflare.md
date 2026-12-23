@@ -9,4 +9,5 @@ Consequências:
 - A senha do banco (no Hyperdrive) e as chaves do login ficam na Cloudflare. Tokens de Telegram, Gmail e Slack nunca: conectar, reconectar ou remover contas e testar o Bot só dá na Central do Mac.
 - O que muda entre os dois lugares fica em `plataforma.server.ts` (Mac) e `plataforma-nuvem.server.ts`; o build troca um pelo outro (`DECIDAS_ALVO=nuvem`).
 - Na Cloudflare o relógio é UTC. "Hoje", "9h" e "sexta" seguem o fuso do usuário em `packages/core/src/fuso.ts`.
-- Publicar é manual: `pnpm publicar`.
+- Push na `main` publica sozinho pelo GitHub Actions, depois dos testes. A chave da Cloudflare fica no ambiente `producao`, que só a `main` usa; as do login e a senha do banco não passam pelo GitHub. `pnpm publicar` faz o mesmo à mão, e é ele que atualiza as chaves do login.
+- A publicação não roda migrations nem atualiza o Mac: mudança no banco vai antes do push, e o worker continua no `pnpm instalar`.
