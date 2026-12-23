@@ -3,6 +3,7 @@ import {
 	Cancel01Icon,
 	CheckmarkCircle02Icon,
 } from "@hugeicons/core-free-icons";
+import { cn } from "#/lib/cn";
 import { Botao } from "../ui/botao";
 import { Icone } from "../ui/icone";
 
@@ -32,27 +33,40 @@ export function Notificacao({
 }) {
 	return (
 		<div
-			className="fixed bottom-6 right-6 z-50 w-[400px] max-w-[calc(100vw-48px)]"
+			// No celular vai pro topo: embaixo cobriria os botões.
+			className="fixed bottom-6 right-6 z-50 w-[400px] max-w-[calc(100vw-48px)] max-md:inset-x-3 max-md:bottom-auto max-md:top-[calc(0.75rem+env(safe-area-inset-top))] max-md:w-auto max-md:max-w-none"
 			aria-live="polite"
 		>
 			{aviso && (
 				<div
 					key={aviso.id}
-					className="flex animate-entrar items-start gap-3 rounded-xl bg-bg-white-0 px-3.5 pb-4 pt-3.5 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200"
+					className="flex animate-entrar items-start gap-3 rounded-xl bg-bg-white-0 px-3.5 pb-4 pt-3.5 shadow-regular-md max-md:py-3 ring-1 ring-inset ring-stroke-soft-200"
 				>
 					<Icone
 						icon={aviso.erro ? Alert02Icon : CheckmarkCircle02Icon}
 						className={aviso.erro ? "text-error-base" : "text-success-base"}
 					/>
-					<div className="flex min-w-0 flex-1 flex-col gap-1">
+					{/* No celular fica numa linha só, pra não cobrir a próxima Pendência. */}
+					<div
+						className={cn(
+							"flex min-w-0 flex-1 flex-col gap-1",
+							!aviso.erro &&
+								"max-md:flex-row max-md:justify-between max-md:gap-3",
+						)}
+					>
 						<span className="text-label-sm">{aviso.titulo}</span>
 						{aviso.descricao && (
-							<span className="line-clamp-2 text-paragraph-sm text-text-sub-600">
+							<span
+								className={cn(
+									"line-clamp-2 text-paragraph-sm text-text-sub-600",
+									!aviso.erro && "max-md:hidden",
+								)}
+							>
 								{aviso.descricao}
 							</span>
 						)}
 						{(aviso.desfazer || aviso.link) && (
-							<div className="flex items-center gap-3">
+							<div className="flex h-5 shrink-0 items-center gap-3">
 								{aviso.desfazer && (
 									<Botao
 										variante="link"
@@ -68,7 +82,7 @@ export function Notificacao({
 										href={aviso.link.href}
 										target="_blank"
 										rel="noreferrer"
-										className="text-label-sm text-text-sub-600 hover:underline"
+										className="text-label-sm text-text-sub-600 hover:underline max-md:hidden"
 									>
 										{aviso.link.rotulo}
 									</a>

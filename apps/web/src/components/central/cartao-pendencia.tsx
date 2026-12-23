@@ -112,10 +112,10 @@ export function CartaoPendencia(props: CartaoProps) {
 		<section
 			key={p.id}
 			aria-labelledby={`titulo-${p.id}`}
-			className="flex flex-col gap-5 rounded-20 bg-bg-white-0 p-6 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200"
+			className="flex flex-col gap-5 rounded-20 bg-bg-white-0 p-6 shadow-regular-xs max-md:gap-4 max-md:p-4 ring-1 ring-inset ring-stroke-soft-200"
 		>
-			<div className="flex items-center justify-between gap-3">
-				<div className="flex flex-wrap items-center gap-2">
+			<div className="flex items-center justify-between gap-3 max-md:items-start">
+				<div className="flex flex-wrap items-center gap-2 max-md:pt-1">
 					<Badge cor={tipo.cor} icone={tipo.icone}>
 						{tipo.rotulo}
 					</Badge>
@@ -146,7 +146,9 @@ export function CartaoPendencia(props: CartaoProps) {
 							rel="noreferrer"
 							className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-base outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
 						>
-							Abrir no {fonte}
+							<span>
+								Abrir<span className="max-md:sr-only"> no {fonte}</span>
+							</span>
 							<Icone icon={ArrowUpRight01Icon} size={18} />
 						</a>
 					)}
@@ -214,15 +216,17 @@ export function CartaoPendencia(props: CartaoProps) {
 					<Avatar nome={p.pessoa} />
 					<div className="flex min-w-0 flex-col">
 						<span className="text-label-sm">{p.pessoa}</span>
-						<span className="flex items-center gap-1 truncate text-paragraph-xs text-text-sub-600">
+						<span className="flex min-w-0 items-center gap-1 text-paragraph-xs text-text-sub-600">
 							<span
 								className={cn(
 									"inline-block size-1.5 shrink-0 rounded-full",
 									COR_FONTE[p.fonte],
 								)}
 							/>
-							{fonte}
-							{p.canal && ` · ${p.canal}`} · {haQuanto(p.criadaEm, agora)}
+							<span className="truncate">
+								{fonte}
+								{p.canal && ` · ${p.canal}`} · {haQuanto(p.criadaEm, agora)}
+							</span>
 						</span>
 					</div>
 				</div>
@@ -266,7 +270,7 @@ export function CartaoPendencia(props: CartaoProps) {
 				)}
 			</div>
 
-			<div className="-mx-6 h-px bg-stroke-soft-200" />
+			<div className="-mx-6 h-px max-md:-mx-4 bg-stroke-soft-200" />
 
 			{p.rascunhos.length > 0 && (
 				<div className="flex flex-col gap-3">
@@ -339,9 +343,11 @@ export function CartaoPendencia(props: CartaoProps) {
 				</div>
 			)}
 
-			<div className="flex items-center gap-2">
+			{/* No celular fica preso embaixo, ao alcance do polegar. */}
+			<div className="flex items-center gap-2 max-md:sticky max-md:-bottom-4 max-md:-mx-[15px] max-md:-mb-[15px] max-md:grid max-md:grid-cols-3 max-md:rounded-b-[19px] max-md:bg-bg-white-0 max-md:p-[15px] max-md:pt-3 max-md:shadow-[0_-1px_0_var(--color-stroke-soft-200)] max-md:[&>button]:h-11 max-md:[&>button]:px-1.5 max-md:[&_svg]:shrink-0 max-md:[&>button]:gap-2 max-md:[&>button]:px-2">
 				{p.rascunhos.length > 0 && (
 					<Botao
+						className="max-md:col-span-3"
 						onClick={props.onEnviar}
 						disabled={props.ocupado || !texto.trim()}
 					>
@@ -386,7 +392,7 @@ export function CartaoPendencia(props: CartaoProps) {
 						</Menu.Content>
 					</Menu.Portal>
 				</Menu.Root>
-				<span className="min-w-0 flex-1" />
+				<span className="min-w-0 flex-1 max-md:hidden" />
 				<Botao
 					variante="fantasma"
 					className="gap-2 px-3"

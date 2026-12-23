@@ -46,7 +46,7 @@ function Entrar() {
 				<div className="flex flex-col gap-1">
 					<h1 className="m-0 text-title-h5">Decidas</h1>
 					<p className="m-0 text-paragraph-sm text-text-sub-600">
-						Suas Pendências do Telegram e do Gmail num lugar só.
+						Suas Pendências do Telegram, Gmail e Slack num lugar só.
 					</p>
 				</div>
 				{mensagem && (

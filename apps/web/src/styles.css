@@ -156,6 +156,14 @@ body {
 	-webkit-font-smoothing: antialiased;
 }
 
+/* O Safari do iPhone dá zoom ao focar um campo com letra menor que 16px. */
+@media (max-width: 767px) {
+	input,
+	textarea {
+		font-size: 16px !important;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

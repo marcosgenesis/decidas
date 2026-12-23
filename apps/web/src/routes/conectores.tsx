@@ -212,6 +212,11 @@ function Conectores() {
 		});
 	}
 
+	async function sairDaConta() {
+		await sair();
+		await router.navigate({ to: "/entrar" });
+	}
+
 	async function testar() {
 		setOcupado(true);
 		try {
@@ -232,22 +237,15 @@ function Conectores() {
 	}
 
 	return (
-		<div className="flex h-dvh">
+		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
 				pagina="conectores"
 				naFila={central.fila.length}
 				adiadas={central.adiadas}
 				fontes={central.fontes}
-				onSair={
-					central.demonstracao
-						? undefined
-						: async () => {
-								await sair();
-								await router.navigate({ to: "/entrar" });
-							}
-				}
+				onSair={central.demonstracao ? undefined : sairDaConta}
 			/>
-			<main className="flex min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7">
+			<main className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7 max-md:px-3 max-md:pb-4 max-md:pt-[calc(1rem+env(safe-area-inset-top))]">
 				<div className="flex w-full max-w-[760px] flex-col gap-5">
 					<header className="px-1">
 						<h1 className="m-0 text-title-h5">Conectores</h1>
@@ -348,6 +346,15 @@ function Conectores() {
 							? "Tokens e sessões ficam só no Keychain deste Mac. Remover um workspace apaga os tokens dele; as Pendências que já existem continuam."
 							: "Tokens e sessões ficam só no seu Mac. Pra conectar, reconectar ou remover uma conta, abra a Central nele: http://localhost:3000."}
 					</p>
+					{!central.demonstracao && (
+						<Botao
+							variante="contorno"
+							className="self-center md:hidden"
+							onClick={sairDaConta}
+						>
+							Sair da conta
+						</Botao>
+					)}
 				</div>
 			</main>
 			<PainelSlack
@@ -441,27 +448,33 @@ function StatusBadge({ estado, texto }: { estado: Estado; texto?: string }) {
 }
 
 function Meta({ partes, erro }: { partes: string[]; erro?: boolean }) {
+	const cor = erro ? "text-error-dark" : "text-text-sub-600";
 	return (
-		<div
-			className={cn(
-				"flex min-w-0 items-center gap-1.5 text-paragraph-xs",
-				erro ? "text-error-dark" : "text-text-sub-600",
-			)}
-		>
-			{partes.map((p, i) => (
-				<span key={p} className="flex min-w-0 items-center gap-1.5">
-					{i > 0 && <span className="text-bg-sub-300">·</span>}
-					<span
-						className={cn(
-							"whitespace-nowrap",
-							i === partes.length - 1 && "truncate",
-						)}
-					>
-						{p}
+		<>
+			<span className={cn("text-paragraph-xs md:hidden", cor)}>
+				{partes.join(" · ")}
+			</span>
+			<div
+				className={cn(
+					"flex min-w-0 items-center gap-1.5 text-paragraph-xs max-md:hidden",
+					cor,
+				)}
+			>
+				{partes.map((p, i) => (
+					<span key={p} className="flex min-w-0 items-center gap-1.5">
+						{i > 0 && <span className="text-bg-sub-300">·</span>}
+						<span
+							className={cn(
+								"whitespace-nowrap",
+								i === partes.length - 1 && "truncate",
+							)}
+						>
+							{p}
+						</span>
 					</span>
-				</span>
-			))}
-		</div>
+				))}
+			</div>
+		</>
 	);
 }
 
@@ -599,11 +612,11 @@ function LinhaFonte({
 				)}
 			</div>
 			{estado !== "nao_conectado" && (
-				<span className="w-[170px] shrink-0 text-right text-paragraph-sm text-text-sub-600">
+				<span className="w-[170px] shrink-0 text-right text-paragraph-sm text-text-sub-600 max-md:hidden">
 					{pendencias(c.pendencias7d)}
 				</span>
 			)}
-			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1">
+			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1 max-md:min-w-0">
 				{estado === "nao_conectado" ? (
 					<Botao variante="contorno" tamanho="xs" onClick={onCopiarLogin}>
 						<Icone icon={Copy01Icon} size={16} />
@@ -677,10 +690,10 @@ function LinhaSlack({
 						}
 					/>
 				</div>
-				<span className="w-[170px] shrink-0 text-right text-paragraph-sm text-text-sub-600">
+				<span className="w-[170px] shrink-0 text-right text-paragraph-sm text-text-sub-600 max-md:hidden">
 					{n > 0 && pendencias(c.pendencias7d)}
 				</span>
-				<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1">
+				<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1 max-md:min-w-0">
 					<Botao
 						variante="fantasma"
 						tamanho="icone"
@@ -700,7 +713,7 @@ function LinhaSlack({
 				</div>
 			</Linha>
 			{aberto && (
-				<div className="flex animate-entrar flex-col pb-3 pl-[68px] pr-4">
+				<div className="flex animate-entrar flex-col pb-3 pl-[68px] pr-4 max-md:px-2">
 					{children}
 				</div>
 			)}
@@ -761,10 +774,10 @@ function LinhaConta({
 					</span>
 				)}
 			</div>
-			<span className="w-[120px] shrink-0 text-right text-paragraph-xs text-text-sub-600">
+			<span className="w-[120px] shrink-0 text-right text-paragraph-xs text-text-sub-600 max-md:hidden">
 				{c.pendencias7d} em 7 dias
 			</span>
-			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1">
+			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1 max-md:min-w-0">
 				{estado === "erro" && !noMac ? null : estado === "erro" ? (
 					<Botao
 						tamanho="xs"

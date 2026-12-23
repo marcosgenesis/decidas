@@ -288,7 +288,7 @@ function Foco() {
 	const resumo = `Resumo ${quandoResumo(central.proximoResumo, agora)}`;
 
 	return (
-		<div className="flex h-dvh">
+		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
 				naFila={fila.length}
 				adiadas={adiadas}
@@ -302,7 +302,7 @@ function Foco() {
 							}
 				}
 			/>
-			<main className="flex min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7">
+			<main className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7 max-md:px-3 max-md:pb-4 max-md:pt-[calc(1rem+env(safe-area-inset-top))]">
 				<div className="flex w-full max-w-[680px] flex-col gap-4">
 					<LinhaProgresso
 						feitas={resolvidasHoje}
@@ -389,7 +389,7 @@ function Foco() {
 							)}
 						</>
 					) : (
-						<div className="mt-30 flex animate-entrar flex-col items-center gap-3 text-center">
+						<div className="mt-30 flex max-md:px-4 animate-entrar flex-col items-center gap-3 text-center">
 							<div className="flex size-14 items-center justify-center rounded-full bg-success-lighter text-success-base">
 								<Icone icon={CheckmarkCircle02Icon} size={28} />
 							</div>
@@ -434,7 +434,9 @@ function LinhaProgresso({
 					faltam {faltam}
 				</span>
 			)}
-			<span className="text-paragraph-sm text-text-soft-400">· {resumo}</span>
+			<span className="text-paragraph-sm text-text-soft-400 max-md:hidden">
+				· {resumo}
+			</span>
 			{central.demonstracao && <Badge cor="neutro">Demonstração</Badge>}
 		</div>
 	);
@@ -452,9 +454,9 @@ function AlertaSuspeita({
 	onNao: () => void;
 }) {
 	return (
-		<div className="flex animate-surgir items-start gap-3 rounded-xl bg-information-lighter px-3.5 pb-4 pt-3.5">
+		<div className="flex animate-surgir items-start gap-3 rounded-xl bg-information-lighter px-3.5 pb-4 pt-3.5 max-md:flex-wrap max-md:[&>button]:h-10 max-md:[&>button]:flex-1">
 			<Icone icon={HelpCircleIcon} className="shrink-0 text-information-base" />
-			<div className="flex min-w-0 flex-1 flex-col gap-1">
+			<div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[calc(100%-2.5rem)]">
 				<span className="text-label-sm">Isso resolveu?</span>
 				<span className="text-paragraph-sm text-text-sub-600">
 					Você respondeu {p.pessoa} no {nomeFonte(p.fonte)}

@@ -152,7 +152,7 @@ function Pessoas() {
 	const ehVip = aba === "vip";
 
 	return (
-		<div className="flex h-dvh">
+		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
 				pagina="pessoas"
 				naFila={central.fila.length}
@@ -167,7 +167,7 @@ function Pessoas() {
 							}
 				}
 			/>
-			<main className="flex min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7">
+			<main className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7 max-md:px-3 max-md:pb-4 max-md:pt-[calc(1rem+env(safe-area-inset-top))]">
 				<div className="flex w-full max-w-[720px] flex-col gap-5">
 					<header className="px-1">
 						<h1 className="m-0 text-title-h5">Pessoas e conversas</h1>
@@ -176,7 +176,7 @@ function Pessoas() {
 						</p>
 					</header>
 
-					<div className="flex items-center justify-between gap-3">
+					<div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
 						<div
 							role="tablist"
 							aria-label="Listas"
@@ -238,7 +238,7 @@ function Pessoas() {
 												))}
 											</div>
 										</div>
-										<span className="w-[170px] shrink-0 text-paragraph-sm text-text-sub-600">
+										<span className="w-[170px] shrink-0 text-paragraph-sm text-text-sub-600 max-md:hidden">
 											{p.abertas
 												? `${p.abertas} ${p.abertas > 1 ? "Pendências abertas" : "Pendência aberta"}`
 												: "Nada em aberto"}
@@ -324,7 +324,7 @@ function Aba({
 			aria-selected={ativa}
 			onClick={onClick}
 			className={cn(
-				"inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-label-sm outline-none transition-[background-color,color,box-shadow] duration-200 ease-out focus-visible:shadow-button-important-focus",
+				"inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-label-sm max-md:h-10 max-md:flex-1 max-md:justify-center outline-none transition-[background-color,color,box-shadow] duration-200 ease-out focus-visible:shadow-button-important-focus",
 				ativa
 					? "bg-bg-white-0 text-text-strong-950 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200"
 					: "text-text-sub-600 hover:text-text-strong-950",
@@ -418,7 +418,7 @@ function BuscaCandidato({
 			<Icone
 				icon={Search01Icon}
 				size={18}
-				className="pointer-events-none absolute left-2.5 top-[9px] text-text-soft-400"
+				className="pointer-events-none absolute left-2.5 top-[9px] text-text-soft-400 max-md:top-[13px]"
 			/>
 			<input
 				type="text"
@@ -451,13 +451,13 @@ function BuscaCandidato({
 						e.currentTarget.blur();
 					}
 				}}
-				className="h-9 w-[280px] rounded-lg border-0 bg-bg-white-0 pl-9 pr-3 text-paragraph-sm text-text-strong-950 shadow-regular-xs outline-none ring-1 ring-inset ring-stroke-soft-200 transition-shadow duration-200 placeholder:text-text-soft-400 focus:shadow-button-important-focus focus:ring-stroke-strong-950"
+				className="h-9 w-[280px] rounded-lg max-md:h-11 max-md:w-full border-0 bg-bg-white-0 pl-9 pr-3 text-paragraph-sm text-text-strong-950 shadow-regular-xs outline-none ring-1 ring-inset ring-stroke-soft-200 transition-shadow duration-200 placeholder:text-text-soft-400 focus:shadow-button-important-focus focus:ring-stroke-strong-950"
 			/>
 			{aberta && (
 				<div
 					id="candidatos-vip"
 					role="listbox"
-					className="absolute right-0 top-[calc(100%+8px)] z-30 flex w-[320px] origin-top-right animate-surgir flex-col gap-1 rounded-2xl bg-bg-white-0 p-2 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200"
+					className="absolute right-0 top-[calc(100%+8px)] z-30 flex w-[320px] origin-top-right max-md:w-full animate-surgir flex-col gap-1 rounded-2xl bg-bg-white-0 p-2 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200"
 				>
 					<span className="px-2 py-1 text-subheading-xs uppercase text-text-soft-400">
 						Das suas Pendências
