@@ -1,5 +1,6 @@
 import { opcoesAdiamento, proximoResumo } from "../agenda.ts";
 import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
+import { inicioDoDia } from "../fuso.ts";
 import { ordenarPendencias } from "../prioridade.ts";
 import { linkTelegram } from "../telegram/index.ts";
 import type {
@@ -121,8 +122,7 @@ export function montarCentral(
 	agora: Date,
 	extra: Pick<CentralVM, "fontes" | "demonstracao">,
 ): CentralVM {
-	const meiaNoite = new Date(agora);
-	meiaNoite.setHours(0, 0, 0, 0);
+	const meiaNoite = inicioDoDia(agora);
 	const fila = ordenarPendencias(
 		ordenaveis(
 			registros.filter((r) => estaNaFila(r.status, r.adiadaAte, agora)),
@@ -292,7 +292,9 @@ export class RepoMemoria implements RepoCentral, RepoPessoas, RepoConectores {
 		return this.conectores;
 	}
 
-	async carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot">> {
+	async carregarConectores(
+		agora: Date,
+	): Promise<Omit<ConectoresVM, "bot" | "noMac">> {
 		return {
 			conectores: structuredClone(this.obterConectores(agora)),
 			agora: agora.toISOString(),

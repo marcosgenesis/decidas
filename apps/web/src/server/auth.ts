@@ -4,6 +4,7 @@ import {
 	createServerOnlyFn,
 } from "@tanstack/react-start";
 import { getRequestUrl } from "@tanstack/react-start/server";
+import { dadosReais } from "./plataforma.server";
 import {
 	authConfigurada,
 	emailPermitido,
@@ -23,9 +24,7 @@ export interface Usuario {
 export const usuarioAtual = createServerOnlyFn(
 	async (): Promise<Usuario | null> => {
 		if (!authConfigurada()) {
-			return process.env.DATABASE_URL
-				? null
-				: { email: "demo", nome: "Demonstração" };
+			return dadosReais() ? null : { email: "demo", nome: "Demonstração" };
 		}
 		const { data } = await supabaseServidor().auth.getUser();
 		const u = data.user;
@@ -44,12 +43,32 @@ export class NaoAutenticado extends Error {
 	}
 }
 
+/**
+ * Erro técnico (banco, rede) vai pro log e vira uma frase; os escritos pra
+ * você passam direto. Nunca loga os parâmetros: eles têm texto de mensagem.
+ */
+function erroParaTela(e: unknown): unknown {
+	if (!(e instanceof Error)) return e;
+	const causa = e.cause instanceof Error ? e.cause : e;
+	const codigo = (causa as { code?: unknown }).code;
+	const consulta = e.message.startsWith("Failed query");
+	if (!consulta && typeof codigo !== "string") return e;
+	console.error(
+		`[central] ${new Date().toISOString()} ${codigo ?? ""} ${causa === e && consulta ? "consulta falhou" : causa.message}`,
+	);
+	return new Error("Não consegui falar com o banco. Tente de novo.");
+}
+
 /** Protege server functions: nada roda sem usuário autorizado. */
 export const exigeLogin = createMiddleware({ type: "function" }).server(
 	async ({ next }) => {
 		const usuario = await usuarioAtual();
 		if (!usuario) throw new NaoAutenticado();
-		return next({ context: { usuario } });
+		try {
+			return await next({ context: { usuario } });
+		} catch (e) {
+			throw erroParaTela(e);
+		}
 	},
 );
 

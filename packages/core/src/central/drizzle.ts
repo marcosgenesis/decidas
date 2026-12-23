@@ -20,6 +20,7 @@ import {
 	pessoaContato,
 } from "../db/schema.ts";
 import { FONTES, type TipoFonte } from "../dominio.ts";
+import { inicioDoDia } from "../fuso.ts";
 import {
 	type ComandoConector,
 	type ConectoresVM,
@@ -156,8 +157,7 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 	}
 
 	async carregar(agora: Date): Promise<CentralVM> {
-		const meiaNoite = new Date(agora);
-		meiaNoite.setHours(0, 0, 0, 0);
+		const meiaNoite = inicioDoDia(agora);
 
 		const linhas = await this.db
 			.select({
@@ -319,7 +319,9 @@ export class RepoDrizzle implements RepoCentral, RepoPessoas, RepoConectores {
 		});
 	}
 
-	async carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot">> {
+	async carregarConectores(
+		agora: Date,
+	): Promise<Omit<ConectoresVM, "bot" | "noMac">> {
 		const semana = new Date(agora.getTime() - 7 * 24 * 60 * 60 * 1000);
 		const [contas, contagens] = await Promise.all([
 			listarContas(this.db),

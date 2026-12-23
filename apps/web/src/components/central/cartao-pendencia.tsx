@@ -112,7 +112,7 @@ export function CartaoPendencia(props: CartaoProps) {
 		<section
 			key={p.id}
 			aria-labelledby={`titulo-${p.id}`}
-			className="flex animate-entrar flex-col gap-5 rounded-20 bg-bg-white-0 p-6 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200"
+			className="flex flex-col gap-5 rounded-20 bg-bg-white-0 p-6 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200"
 		>
 			<div className="flex items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-2">

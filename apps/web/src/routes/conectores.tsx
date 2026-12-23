@@ -30,7 +30,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { type Aviso, Notificacao } from "#/components/central/notificacao";
+import {
+	type Aviso,
+	duracaoDe,
+	Notificacao,
+} from "#/components/central/notificacao";
 import { Trilho } from "#/components/central/trilho";
 import { Badge } from "#/components/ui/badge";
 import { Botao } from "#/components/ui/botao";
@@ -62,7 +66,6 @@ export const Route = createFileRoute("/conectores")({
 	component: Conectores,
 });
 
-const DURACAO_AVISO_MS = 5_000;
 /** Enquanto o worker atende um pedido, a tela se atualiza nesse ritmo. */
 const ATUALIZAR_RAPIDO_MS = 3_000;
 const ATUALIZAR_MS = 30_000;
@@ -128,10 +131,7 @@ function Conectores() {
 		setAviso({ ...a, id: ++seq.current });
 	useEffect(() => {
 		if (!aviso) return;
-		const t = setTimeout(
-			() => setAviso(null),
-			aviso.duracao ?? DURACAO_AVISO_MS,
-		);
+		const t = setTimeout(() => setAviso(null), duracaoDe(aviso));
 		return () => clearTimeout(t);
 	}, [aviso]);
 
@@ -271,23 +271,26 @@ function Conectores() {
 											c={x}
 											agora={agora}
 											ocupado={ocupado}
+											noMac={vm.noMac}
 											onSincronizar={() => sincronizar("slack", x.nome, x.id)}
 											onPausar={(p) => pausar("slack", x.nome, p, x.id)}
 											onRemover={() => remover(x)}
 											onReconectar={() => setPainel(x)}
 										/>
 									))}
-									<div>
-										<Botao
-											variante="link"
-											tamanho="link"
-											className="ml-0.5 mt-1.5"
-											onClick={() => setPainel("novo")}
-										>
-											<Icone icon={Add01Icon} size={18} />
-											Adicionar workspace
-										</Botao>
-									</div>
+									{vm.noMac && (
+										<div>
+											<Botao
+												variante="link"
+												tamanho="link"
+												className="ml-0.5 mt-1.5"
+												onClick={() => setPainel("novo")}
+											>
+												<Icone icon={Add01Icon} size={18} />
+												Adicionar workspace
+											</Botao>
+										</div>
+									)}
 								</LinhaSlack>
 							) : (
 								<LinhaFonte
@@ -309,9 +312,11 @@ function Conectores() {
 							<div className="flex min-w-0 flex-1 flex-col gap-1">
 								<div className="flex flex-wrap items-center gap-2">
 									<span className="text-label-md">Bot no Telegram</span>
-									<StatusBadge
-										estado={vm.bot.configurado ? "ok" : "nao_conectado"}
-									/>
+									{vm.noMac && (
+										<StatusBadge
+											estado={vm.bot.configurado ? "ok" : "nao_conectado"}
+										/>
+									)}
 								</div>
 								<Meta
 									partes={[
@@ -320,14 +325,16 @@ function Conectores() {
 									]}
 								/>
 							</div>
-							<Botao
-								variante="contorno"
-								tamanho="xs"
-								disabled={ocupado || !vm.bot.configurado}
-								onClick={testar}
-							>
-								Mandar teste
-							</Botao>
+							{vm.noMac && (
+								<Botao
+									variante="contorno"
+									tamanho="xs"
+									disabled={ocupado || !vm.bot.configurado}
+									onClick={testar}
+								>
+									Mandar teste
+								</Botao>
+							)}
 						</Linha>
 					</Secao>
 
@@ -337,9 +344,9 @@ function Conectores() {
 							size={16}
 							className="mt-0.5 shrink-0 text-text-soft-400"
 						/>
-						Tokens e sessões ficam só no Keychain deste Mac. Remover um
-						workspace apaga os tokens dele; as Pendências que já existem
-						continuam.
+						{vm.noMac
+							? "Tokens e sessões ficam só no Keychain deste Mac. Remover um workspace apaga os tokens dele; as Pendências que já existem continuam."
+							: "Tokens e sessões ficam só no seu Mac. Pra conectar, reconectar ou remover uma conta, abra a Central nele: http://localhost:3000."}
 					</p>
 				</div>
 			</main>
@@ -705,6 +712,7 @@ function LinhaConta({
 	c,
 	agora,
 	ocupado,
+	noMac,
 	onSincronizar,
 	onPausar,
 	onRemover,
@@ -713,6 +721,8 @@ function LinhaConta({
 	c: ContaConectorVM;
 	agora: Date;
 	ocupado: boolean;
+	/** Tokens só mudam no Mac: fora dele, some reconectar e remover. */
+	noMac: boolean;
 	onSincronizar: () => void;
 	onPausar: (pausado: boolean) => void;
 	onRemover: () => void;
@@ -755,7 +765,7 @@ function LinhaConta({
 				{c.pendencias7d} em 7 dias
 			</span>
 			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1">
-				{estado === "erro" ? (
+				{estado === "erro" && !noMac ? null : estado === "erro" ? (
 					<Botao
 						tamanho="xs"
 						className="bg-error-base hover:bg-error-dark"
@@ -771,50 +781,62 @@ function LinhaConta({
 						onClick={onSincronizar}
 					/>
 				)}
-				<Menu.Root
-					modal={false}
-					onOpenChange={(a) => !a && setConfirmar(false)}
-				>
-					<Menu.Trigger asChild>
-						<Botao
-							variante="fantasma"
-							tamanho="icone"
-							aria-label={`Mais opções de ${c.nome}`}
-							disabled={ocupado}
-						>
-							<Icone icon={MoreHorizontalIcon} size={18} />
-						</Botao>
-					</Menu.Trigger>
-					<Menu.Portal>
-						<Menu.Content align="end" sideOffset={6} className={CONTEUDO_MENU}>
-							{estado !== "erro" && (
-								<ItemPausar pausado={c.pausada} onPausar={onPausar} />
-							)}
-							<Menu.Item onSelect={onReconectar} className={ITEM_MENU}>
-								<Icone icon={Key01Icon} size={18} />
-								Trocar tokens
-							</Menu.Item>
-							<Menu.Item
-								onSelect={(e) => {
-									// 1º clique pede confirmação; o 2º remove.
-									if (!confirmar) {
-										e.preventDefault();
-										setConfirmar(true);
-									} else onRemover();
-								}}
-								className={cn(
-									ITEM_MENU,
-									"text-error-base data-[highlighted]:text-error-base",
-									confirmar &&
-										"bg-error-lighter data-[highlighted]:bg-error-lighter",
-								)}
+				{(noMac || estado !== "erro") && (
+					<Menu.Root
+						modal={false}
+						onOpenChange={(a) => !a && setConfirmar(false)}
+					>
+						<Menu.Trigger asChild>
+							<Botao
+								variante="fantasma"
+								tamanho="icone"
+								aria-label={`Mais opções de ${c.nome}`}
+								disabled={ocupado}
 							>
-								<Icone icon={Delete02Icon} size={18} />
-								{confirmar ? "Clique de novo pra remover" : "Remover workspace"}
-							</Menu.Item>
-						</Menu.Content>
-					</Menu.Portal>
-				</Menu.Root>
+								<Icone icon={MoreHorizontalIcon} size={18} />
+							</Botao>
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Content
+								align="end"
+								sideOffset={6}
+								className={CONTEUDO_MENU}
+							>
+								{estado !== "erro" && (
+									<ItemPausar pausado={c.pausada} onPausar={onPausar} />
+								)}
+								{noMac && (
+									<>
+										<Menu.Item onSelect={onReconectar} className={ITEM_MENU}>
+											<Icone icon={Key01Icon} size={18} />
+											Trocar tokens
+										</Menu.Item>
+										<Menu.Item
+											onSelect={(e) => {
+												// 1º clique pede confirmação; o 2º remove.
+												if (!confirmar) {
+													e.preventDefault();
+													setConfirmar(true);
+												} else onRemover();
+											}}
+											className={cn(
+												ITEM_MENU,
+												"text-error-base data-[highlighted]:text-error-base",
+												confirmar &&
+													"bg-error-lighter data-[highlighted]:bg-error-lighter",
+											)}
+										>
+											<Icone icon={Delete02Icon} size={18} />
+											{confirmar
+												? "Clique de novo pra remover"
+												: "Remover workspace"}
+										</Menu.Item>
+									</>
+								)}
+							</Menu.Content>
+						</Menu.Portal>
+					</Menu.Root>
+				)}
 			</div>
 		</div>
 	);

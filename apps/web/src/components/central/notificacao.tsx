@@ -13,7 +13,15 @@ export interface Aviso {
 	erro?: boolean;
 	duracao?: number;
 	desfazer?: () => void;
+	link?: { rotulo: string; href: string };
 }
+
+const DURACAO_AVISO_MS = 5_000;
+const DURACAO_ERRO_MS = 15_000;
+
+/** Erro fica mais tempo: se sumir antes de ler, parece que deu certo. */
+export const duracaoDe = (a: Pick<Aviso, "duracao" | "erro">) =>
+	a.duracao ?? (a.erro ? DURACAO_ERRO_MS : DURACAO_AVISO_MS);
 
 export function Notificacao({
 	aviso,
@@ -43,16 +51,28 @@ export function Notificacao({
 								{aviso.descricao}
 							</span>
 						)}
-						{aviso.desfazer && (
-							<div>
-								<Botao
-									variante="link"
-									tamanho="link"
-									className="-ml-2"
-									onClick={aviso.desfazer}
-								>
-									Desfazer
-								</Botao>
+						{(aviso.desfazer || aviso.link) && (
+							<div className="flex items-center gap-3">
+								{aviso.desfazer && (
+									<Botao
+										variante="link"
+										tamanho="link"
+										className="-ml-2"
+										onClick={aviso.desfazer}
+									>
+										Desfazer
+									</Botao>
+								)}
+								{aviso.link && (
+									<a
+										href={aviso.link.href}
+										target="_blank"
+										rel="noreferrer"
+										className="text-label-sm text-text-sub-600 hover:underline"
+									>
+										{aviso.link.rotulo}
+									</a>
+								)}
 							</div>
 						)}
 					</div>

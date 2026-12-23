@@ -38,6 +38,8 @@ export interface ConectorVM {
 export interface ConectoresVM {
 	conectores: ConectorVM[];
 	bot: { configurado: boolean };
+	/** Só no Mac dá pra mexer nos tokens (Keychain) e testar o Bot. */
+	noMac: boolean;
 	agora: string;
 	demonstracao: boolean;
 }
@@ -57,7 +59,7 @@ export type ComandoConector =
 	  };
 
 export interface RepoConectores {
-	carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot">>;
+	carregarConectores(agora: Date): Promise<Omit<ConectoresVM, "bot" | "noMac">>;
 	executarConector(cmd: ComandoConector, agora: Date): Promise<void>;
 	/** Id da sua conta no Telegram: é com ela que o Bot conversa. */
 	idTelegram(): Promise<string | null>;

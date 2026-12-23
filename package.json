@@ -12,6 +12,7 @@
 		"check": "biome check .",
 		"format": "biome format --write .",
 		"instalar": "sh apps/worker/launchd/instalar.sh && sh apps/web/launchd/instalar.sh",
+		"publicar": "sh apps/web/cloudflare/publicar.sh",
 		"desinstalar": "sh apps/worker/launchd/instalar.sh --remover; sh apps/web/launchd/instalar.sh --remover"
 	},
 	"devDependencies": {

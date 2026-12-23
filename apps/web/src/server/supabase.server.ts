@@ -1,6 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { createServerOnlyFn } from "@tanstack/react-start";
-import { getCookies, setCookie } from "@tanstack/react-start/server";
+import {
+	getCookies,
+	getRequestUrl,
+	setCookie,
+} from "@tanstack/react-start/server";
 
 /** Login exige Supabase configurado; sem ele a Central só roda em demonstração. */
 export const authConfigurada = createServerOnlyFn((): boolean =>
@@ -18,7 +22,10 @@ export const supabaseServidor = createServerOnlyFn(() => {
 			getAll: () =>
 				Object.entries(getCookies()).map(([name, value]) => ({ name, value })),
 			setAll: (cookies) => {
-				for (const c of cookies) setCookie(c.name, c.value, c.options);
+				// Só o servidor lê a sessão: script na página não alcança o cookie.
+				const secure = getRequestUrl().protocol === "https:";
+				for (const c of cookies)
+					setCookie(c.name, c.value, { ...c.options, httpOnly: true, secure });
 			},
 		},
 	});

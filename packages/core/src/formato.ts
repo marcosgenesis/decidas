@@ -1,4 +1,5 @@
 import type { TipoFonte } from "./dominio.ts";
+import { parede } from "./fuso.ts";
 import { JANELA_PRAZO_PROXIMO_MS } from "./prioridade.ts";
 
 const MIN = 60_000;
@@ -24,17 +25,19 @@ const NOME_FONTE: Record<TipoFonte, string> = {
 
 export const nomeFonte = (f: TipoFonte) => NOME_FONTE[f];
 
-const hora = (d: Date) =>
-	`${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-const diaMes = (d: Date) =>
-	`${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+const hora = (d: Date) => {
+	const p = parede(d);
+	return `${p.getUTCHours()}:${String(p.getUTCMinutes()).padStart(2, "0")}`;
+};
+const diaMes = (d: Date) => {
+	const p = parede(d);
+	return `${String(p.getUTCDate()).padStart(2, "0")}/${String(p.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+const diaDaSemana = (d: Date) => parede(d).getUTCDay();
 
 function diasEntre(a: Date, b: Date) {
-	const x = new Date(a);
-	const y = new Date(b);
-	x.setHours(0, 0, 0, 0);
-	y.setHours(0, 0, 0, 0);
-	return Math.round((y.getTime() - x.getTime()) / DIA);
+	const dia = (d: Date) => Math.floor(parede(d).getTime() / DIA);
+	return dia(b) - dia(a);
 }
 
 /** "agora", "há 5 min", "há 2 h", "há 3 dias". */
@@ -62,7 +65,7 @@ export function rotuloPrazo(
 	}
 	if (dias === 0) return { texto: `Hoje, ${hora(d)}`, urgente };
 	if (dias === 1) return { texto: "Amanhã", urgente };
-	return { texto: `${SEMANA_LONGA[d.getDay()]}, ${diaMes(d)}`, urgente };
+	return { texto: `${SEMANA_LONGA[diaDaSemana(d)]}, ${diaMes(d)}`, urgente };
 }
 
 /** "17:30" hoje, "amanhã às 9:00", "seg às 9:00". */
@@ -71,7 +74,7 @@ export function quandoResumo(iso: string, agora: Date): string {
 	const dias = diasEntre(agora, d);
 	if (dias === 0) return `às ${hora(d)}`;
 	if (dias === 1) return `amanhã às ${hora(d)}`;
-	return `${SEMANA[d.getDay()]} às ${hora(d)}`;
+	return `${SEMANA[diaDaSemana(d)]} às ${hora(d)}`;
 }
 
 /** Complemento das opções do menu Adiar: "18:00", "ter, 9:00", "26/12, 9:00". */
@@ -79,7 +82,7 @@ export function metaAdiamento(iso: string, agora: Date): string {
 	const d = new Date(iso);
 	const dias = diasEntre(agora, d);
 	if (dias === 0) return hora(d);
-	if (dias === 1) return `${SEMANA[d.getDay()]}, ${hora(d)}`;
+	if (dias === 1) return `${SEMANA[diaDaSemana(d)]}, ${hora(d)}`;
 	return `${diaMes(d)}, ${hora(d)}`;
 }
 

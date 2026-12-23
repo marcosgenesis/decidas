@@ -17,7 +17,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { type Aviso, Notificacao } from "#/components/central/notificacao";
+import {
+	type Aviso,
+	duracaoDe,
+	Notificacao,
+} from "#/components/central/notificacao";
 import { Trilho } from "#/components/central/trilho";
 import { Avatar } from "#/components/ui/avatar";
 import { Botao } from "#/components/ui/botao";
@@ -49,7 +53,6 @@ export const Route = createFileRoute("/pessoas")({
 });
 
 type Aba = "vip" | "silenciadas";
-const DURACAO_AVISO_MS = 5_000;
 
 function Pessoas() {
 	const { central, pessoas } = Route.useLoaderData();
@@ -64,10 +67,7 @@ function Pessoas() {
 		setAviso({ ...a, id: ++seq.current });
 	useEffect(() => {
 		if (!aviso) return;
-		const t = setTimeout(
-			() => setAviso(null),
-			aviso.duracao ?? DURACAO_AVISO_MS,
-		);
+		const t = setTimeout(() => setAviso(null), duracaoDe(aviso));
 		return () => clearTimeout(t);
 	}, [aviso]);
 

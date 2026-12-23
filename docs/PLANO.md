@@ -19,6 +19,7 @@ flowchart LR
   W --> K
   W <--> DB[(Supabase<br/>Postgres + Auth)]
   A <--> DB
+  N[Central em decidas.app<br/>Cloudflare, ADR 0007] <--> DB
   A -->|executar Ação| W
 ```
 
@@ -108,7 +109,7 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - [x] Um app interno por workspace, criado pelo manifest, em Socket Mode e com token de usuário (ADR 0005). Conecta pela Central (Conectores › Adicionar workspace); os tokens vão só pro Keychain.
 - [x] Entram na triagem: DMs e grupos de DM, menções em canais e respostas em threads de que você participou.
 - [x] Varredura Inicial de 14 dias: histórico das DMs, busca das menções e threads em que você escreveu.
-- [ ] Resposta no mesmo thread (ou na DM), como você. Cartão mostra o workspace e abre a mensagem no Slack.
+- [x] Resposta no mesmo thread (ou na DM), como você. Cartão mostra o workspace e abre a mensagem no Slack.
 - [x] Tela Conectores (variante A · Lista): estado de cada Fonte e workspace, Pendências em 7 dias, Sincronizar agora, Pausar/Retomar, Remover e Trocar tokens do workspace, teste do Bot. A Central só pede; o worker obedece. O estado tem uma linha por conta na tabela `conector`, e só `central/estado-conector.ts` mexe nela.
 - [x] Nada se perde com o Mac dormindo, o worker parado ou o banco fora do ar: o ponto de leitura (`lido_ate`) só avança junto com as mensagens gravadas. No Slack, o tempo real é conferido por uma leitura a cada 30 min e a cada reconexão. Depois de mais de 1 h sem ler, o que você já respondeu por fora é ignorado, como na Varredura Inicial. Token ou login expirado: o Bot avisa uma vez.
 - Linear, Jira e Obsidian ficaram de fora por decisão do usuário (21/12/2026).

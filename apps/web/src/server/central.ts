@@ -1,38 +1,16 @@
 import { FONTES } from "@decidas/core";
-import type {
-	ConectoresVM,
-	RepoCentral,
-	RepoConectores,
-	RepoPessoas,
-} from "@decidas/core/central";
+import type { ConectoresVM } from "@decidas/core/central";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { exigeLogin } from "./auth";
+import { abrirRepo, dadosReais, keychain } from "./plataforma.server";
 
 /*
- * Server functions da Central. Sem DATABASE_URL, roda com dados de
- * demonstração em memória (somem ao reiniciar o servidor).
+ * Server functions da Central. De onde vêm os dados, e o que só existe no
+ * Mac, fica em plataforma.server.ts (Mac) e plataforma-nuvem.server.ts.
  */
 
-type Repo = RepoCentral & RepoPessoas & RepoConectores;
-let repo: Promise<Repo> | undefined;
-
-function obterRepo(): Promise<Repo> {
-	repo ??= (async () => {
-		if (process.env.DATABASE_URL) {
-			const [{ criarDb }, { RepoDrizzle }] = await Promise.all([
-				import("@decidas/core/db"),
-				import("@decidas/core/central/drizzle"),
-			]);
-			return new RepoDrizzle(criarDb());
-		}
-		const { RepoMemoria, pendenciasDemo } = await import(
-			"@decidas/core/central"
-		);
-		return new RepoMemoria(pendenciasDemo(new Date()));
-	})();
-	return repo;
-}
+const SO_NO_MAC = "Isso só dá pra fazer na Central aberta no Mac.";
 
 const id = z.string().min(1).max(64);
 
@@ -55,12 +33,15 @@ const comandoSchema = z.discriminatedUnion("tipo", [
 
 export const carregarCentral = createServerFn({ method: "GET" })
 	.middleware([exigeLogin])
-	.handler(async () => (await obterRepo()).carregar(new Date()));
+	.handler(async () => (await abrirRepo()).carregar(new Date()));
 
 export const agir = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(comandoSchema)
-	.handler(async ({ data }) => (await obterRepo()).executar(data, new Date()));
+	.handler(async ({ data }) => {
+		const r = await (await abrirRepo()).executar(data, new Date());
+		return { ...r, em: new Date().toISOString() };
+	});
 
 export const preferir = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
@@ -71,18 +52,19 @@ export const preferir = createServerFn({ method: "POST" })
 			ativo: z.boolean(),
 		}),
 	)
-	.handler(async ({ data }) => (await obterRepo()).preferir(data));
+	.handler(async ({ data }) => (await abrirRepo()).preferir(data));
 
 export const desfazer = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.validator(z.object({ acaoId: id }))
-	.handler(async ({ data }) =>
-		(await obterRepo()).desfazer(data.acaoId, new Date()),
-	);
+	.handler(async ({ data }) => {
+		await (await abrirRepo()).desfazer(data.acaoId, new Date());
+		return { em: new Date().toISOString() };
+	});
 
 export const carregarPessoas = createServerFn({ method: "GET" })
 	.middleware([exigeLogin])
-	.handler(async () => (await obterRepo()).carregarPessoas());
+	.handler(async () => (await abrirRepo()).carregarPessoas());
 
 const fonte = z.enum(FONTES);
 const texto = z.string().trim().min(1).max(300);
@@ -112,15 +94,17 @@ export const agirPessoas = createServerFn({ method: "POST" })
 			}),
 		]),
 	)
-	.handler(async ({ data }) => (await obterRepo()).executarPessoas(data));
+	.handler(async ({ data }) => (await abrirRepo()).executarPessoas(data));
 
 export const carregarConectores = createServerFn({ method: "GET" })
 	.middleware([exigeLogin])
 	.handler(async (): Promise<ConectoresVM> => {
-		const vm = await (await obterRepo()).carregarConectores(new Date());
-		if (vm.demonstracao) return { ...vm, bot: { configurado: true } };
-		const { lerSegredo } = await import("@decidas/core/segredos");
-		return { ...vm, bot: { configurado: !!lerSegredo("telegram.bot_token") } };
+		const vm = await (await abrirRepo()).carregarConectores(new Date());
+		if (vm.demonstracao)
+			return { ...vm, noMac: true, bot: { configurado: true } };
+		// Fora do Mac não dá pra saber do Bot; a tela não mostra o estado dele.
+		const configurado = !!(await keychain?.ler("telegram.bot_token"));
+		return { ...vm, noMac: !!keychain, bot: { configurado } };
 	});
 
 const contaId = z.string().trim().min(1).max(64);
@@ -144,10 +128,11 @@ export const agirConectores = createServerFn({ method: "POST" })
 		]),
 	)
 	.handler(async ({ data }) => {
-		const repo = await obterRepo();
-		if (data.tipo === "remover_conta" && process.env.DATABASE_URL) {
+		const repo = await abrirRepo();
+		if (data.tipo === "remover_conta" && dadosReais()) {
 			if (data.fonte !== "slack") throw new Error("Só workspaces do Slack");
-			const { removerEquipeSlack } = await import("@decidas/core/slack/conta");
+			if (!keychain) throw new Error(SO_NO_MAC);
+			const { removerEquipeSlack } = await keychain.slack();
 			removerEquipeSlack(data.contaId);
 		}
 		await repo.executarConector(data, new Date());
@@ -163,12 +148,13 @@ export const conectarSlack = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const repo = await obterRepo();
+		if (!keychain) return { ok: false as const, erro: SO_NO_MAC };
+		const repo = await abrirRepo();
 		const agora = new Date();
 		const { ErroConexaoSlack, verificarTokensSlack, salvarEquipeSlack } =
-			await import("@decidas/core/slack/conta");
+			await keychain.slack();
 		try {
-			if (!process.env.DATABASE_URL) {
+			if (!dadosReais()) {
 				// Demonstração: confere só os prefixos e inventa o workspace.
 				if (!data.app.startsWith("xapp-") || !data.usuario.startsWith("xoxp-"))
 					throw new ErroConexaoSlack("Os tokens começam com xapp- e xoxp-.");
@@ -209,10 +195,10 @@ export const conectarSlack = createServerFn({ method: "POST" })
 export const testarBot = createServerFn({ method: "POST" })
 	.middleware([exigeLogin])
 	.handler(async () => {
-		const repo = await obterRepo();
-		if (!process.env.DATABASE_URL) return;
-		const { lerSegredo } = await import("@decidas/core/segredos");
-		const token = lerSegredo("telegram.bot_token");
+		if (!dadosReais()) return;
+		if (!keychain) throw new Error(SO_NO_MAC);
+		const repo = await abrirRepo();
+		const token = await keychain.ler("telegram.bot_token");
 		const dono = await repo.idTelegram();
 		if (!token || !dono) throw new Error("O Bot ainda não está configurado.");
 		const res = await fetch(

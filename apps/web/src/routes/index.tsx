@@ -1,8 +1,9 @@
-import type {
-	CentralVM,
-	Comando,
-	PendenciaVM,
-	Preferencia,
+import {
+	ATRASO_ENVIO_MS,
+	type CentralVM,
+	type Comando,
+	type PendenciaVM,
+	type Preferencia,
 } from "@decidas/core/central";
 import {
 	ArrowMoveDownRightIcon,
@@ -10,14 +11,25 @@ import {
 	HelpCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { CartaoPendencia } from "#/components/central/cartao-pendencia";
-import { type Aviso, Notificacao } from "#/components/central/notificacao";
+import {
+	type Aviso,
+	duracaoDe,
+	Notificacao,
+} from "#/components/central/notificacao";
 import { Trilho } from "#/components/central/trilho";
 import { Badge } from "#/components/ui/badge";
 import { Botao } from "#/components/ui/botao";
 import { Icone } from "#/components/ui/icone";
 import { Progresso } from "#/components/ui/progresso";
+import { criarFilaOtimista, maisNova, projetar } from "#/lib/fila-otimista";
 import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
 import { obterSessao, sair } from "#/server/auth";
 import { agir, carregarCentral, desfazer, preferir } from "#/server/central";
@@ -32,94 +44,113 @@ export const Route = createFileRoute("/")({
 	component: Foco,
 });
 
-/** Como a ação some da tela antes do servidor responder. */
-type Oculta = "resolvida" | "adiada";
+/** Avisos com Desfazer de Resposta ficam até a janela fechar (com folga). */
+const DURACAO_RESPOSTA_MS = ATRASO_ENVIO_MS - 1_000;
+/** Clique duplo não pode resolver também a próxima, que você nem viu. */
+const INTERVALO_MINIMO_MS = 250;
 
-/** Avisos com Desfazer ficam até a janela de Desfazer fechar (com folga). */
-const DURACAO_AVISO_MS = 5_000;
-const FOLGA_DESFAZER_MS = 1_000;
+const filaOtimista = criarFilaOtimista(() => carregarCentral());
 
 function Foco() {
-	const central = Route.useLoaderData();
+	const carregada = Route.useLoaderData();
 	const router = useRouter();
+	const local = useSyncExternalStore(
+		filaOtimista.assinar,
+		filaOtimista.ler,
+		filaOtimista.lerServidor,
+	);
+	const central = maisNova(carregada, local.central);
 	const agora = useMemo(() => new Date(central.agora), [central.agora]);
+	const { fila, suspeitas, adiadas, resolvidasHoje } = useMemo(
+		() => projetar(central, local.mudancas),
+		[central, local.mudancas],
+	);
 
-	const [ocultas, setOcultas] = useState<Map<string, Oculta>>(new Map());
+	const [foco, setFoco] = useState<string>();
 	const [escolha, setEscolha] = useState<Record<string, number>>({});
 	const [edicao, setEdicao] = useState<Record<string, string>>({});
 	const [menuAberto, setMenuAberto] = useState(false);
 	const [ocupado, setOcupado] = useState(false);
 	const [aviso, setAviso] = useState<Aviso | null>(null);
 	const seqAviso = useRef(0);
+	const ultimaAcao = useRef(0);
 
-	const fila = central.fila.filter((p) => !ocultas.has(p.id));
-	const suspeita = central.suspeitas.find((p) => !ocultas.has(p.id));
-	const atual = fila[0];
-	const proxima = fila[1];
+	// O cartão que você está vendo não troca sozinho quando a fila atualiza.
+	const suspeita = suspeitas[0];
+	const atual = fila.find((p) => p.id === foco) ?? fila[0];
+	const proxima = fila.find((p) => p !== atual);
+	const idAtual = atual?.id;
+	useEffect(() => setFoco(idAtual), [idAtual]);
 
-	const contagemOculta = (tipo: Oculta) =>
-		central.fila.filter((p) => ocultas.get(p.id) === tipo).length;
-	const feitas = central.resolvidasHoje + contagemOculta("resolvida");
-	const total =
-		central.resolvidasHoje + central.fila.length - contagemOculta("adiada");
-
-	const avisar = (a: Omit<Aviso, "id">) =>
-		setAviso({ ...a, id: ++seqAviso.current });
+	// Erro não some por causa do aviso da ação seguinte.
+	const avisar = (a: Omit<Aviso, "id">) => {
+		const novo = { ...a, id: ++seqAviso.current };
+		setAviso((x) => (x?.erro && !a.erro ? x : novo));
+	};
 	useEffect(() => {
 		if (!aviso) return;
-		const t = setTimeout(
-			() => setAviso(null),
-			aviso.duracao ?? DURACAO_AVISO_MS,
-		);
+		const t = setTimeout(() => setAviso(null), duracaoDe(aviso));
 		return () => clearTimeout(t);
 	}, [aviso]);
 
-	const mostrar = (id: string) =>
-		setOcultas((m) => {
-			const n = new Map(m);
-			n.delete(id);
-			return n;
-		});
+	// Fechar a aba no meio do salvamento perderia a ação: o navegador avisa.
+	useEffect(() => {
+		const f = (e: BeforeUnloadEvent) => {
+			if (filaOtimista.salvando()) e.preventDefault();
+		};
+		window.addEventListener("beforeunload", f);
+		return () => window.removeEventListener("beforeunload", f);
+	}, []);
 
-	async function executar(
+	/** A tela muda na hora; salvar acontece por trás. */
+	function executar(
+		p: PendenciaVM,
 		cmd: Comando,
-		oculta: Oculta,
-		titulo: string,
-		descricao?: string,
+		destino: "resolvida" | "adiada" | "fila",
+		a: Pick<Aviso, "titulo" | "descricao" | "duracao" | "link">,
 	) {
+		const t = performance.now();
+		if (t - ultimaAcao.current < INTERVALO_MINIMO_MS) return;
+		ultimaAcao.current = t;
 		setMenuAberto(false);
-		setOcupado(true);
-		setOcultas((m) => new Map(m).set(cmd.pendenciaId, oculta));
-		try {
-			const r = await agir({ data: cmd });
+
+		const salvo = filaOtimista.aplicar({ p, destino }, () =>
+			agir({ data: cmd }),
+		);
+		salvo.catch((e) =>
 			avisar({
-				titulo,
-				descricao,
-				duracao: Math.max(
-					DURACAO_AVISO_MS,
-					new Date(r.desfazerAte).getTime() - Date.now() - FOLGA_DESFAZER_MS,
-				),
-				desfazer: async () => {
-					setAviso(null);
-					try {
-						await desfazer({ data: { acaoId: r.acaoId } });
-						await router.invalidate();
-					} catch (e) {
-						avisar({
-							titulo: "Não deu pra desfazer",
-							descricao: mensagemDe(e),
-							erro: true,
-						});
-					}
-				},
-			});
-			await router.invalidate();
-		} catch (e) {
-			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
-		} finally {
-			mostrar(cmd.pendenciaId);
-			setOcupado(false);
-		}
+				titulo: `Não salvou: ${p.titulo}`,
+				descricao: `${mensagemDe(e)} Ela voltou pra fila.`,
+				erro: true,
+			}),
+		);
+		const origem =
+			cmd.tipo === "confirmar_resolucao" || cmd.tipo === "reabrir"
+				? "suspeitas"
+				: "fila";
+		avisar({
+			...a,
+			desfazer: async () => {
+				setAviso(null);
+				if (origem === "fila") setFoco(p.id);
+				try {
+					await filaOtimista.aplicar(
+						{
+							p,
+							destino: origem,
+							antes: destino === "fila" ? undefined : destino,
+						},
+						async () => desfazer({ data: { acaoId: (await salvo).acaoId } }),
+					);
+				} catch (e) {
+					avisar({
+						titulo: "Não deu pra desfazer",
+						descricao: mensagemDe(e),
+						erro: true,
+					});
+				}
+			},
+		});
 	}
 
 	/** VIP e Silenciar não tiram o cartão da tela; o Desfazer inverte. */
@@ -149,7 +180,7 @@ function Foco() {
 					setAviso(null);
 					try {
 						await preferir({ data: { ...pref, ativo: !pref.ativo } });
-						await router.invalidate();
+						await filaOtimista.atualizar();
 					} catch (e) {
 						avisar({
 							titulo: "Não deu pra desfazer",
@@ -159,7 +190,7 @@ function Foco() {
 					}
 				},
 			});
-			await router.invalidate();
+			await filaOtimista.atualizar();
 		} catch (e) {
 			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
 		} finally {
@@ -179,33 +210,44 @@ function Foco() {
 		enviar: () => {
 			const texto = textoDe(atual).trim();
 			if (!texto) return;
+			const fonte = nomeFonte(atual.fonte);
 			executar(
+				atual,
 				{ tipo: "responder", pendenciaId: atual.id, texto },
 				"resolvida",
-				`Resposta pra ${primeiroNome(atual.pessoa)} sai em instantes`,
-				`“${texto}” · ${nomeFonte(atual.fonte)}`,
+				{
+					titulo: `Resposta pra ${primeiroNome(atual.pessoa)} sai em 10 segundos`,
+					// No Slack a resposta entra no thread, que não aparece solto no canal.
+					descricao:
+						atual.fonte === "slack" && atual.emGrupo && atual.canal
+							? `No thread de ${atual.canal}: “${texto}”`
+							: `${fonte}: “${texto}”`,
+					duracao: DURACAO_RESPOSTA_MS,
+					link: atual.link
+						? { rotulo: `Abrir no ${fonte}`, href: atual.link }
+						: undefined,
+				},
 			);
 		},
 		adiar: (ate: string, rotulo: string) =>
-			executar(
-				{ tipo: "adiar", pendenciaId: atual.id, ate },
-				"adiada",
-				`Adiada: ${rotulo.toLowerCase()}`,
-				atual.titulo,
-			),
+			executar(atual, { tipo: "adiar", pendenciaId: atual.id, ate }, "adiada", {
+				titulo: `Adiada: ${rotulo.toLowerCase()}`,
+				descricao: atual.titulo,
+			}),
 		feito: () =>
-			executar(
-				{ tipo: "feito", pendenciaId: atual.id },
-				"resolvida",
-				"Marcada como feita",
-				atual.titulo,
-			),
+			executar(atual, { tipo: "feito", pendenciaId: atual.id }, "resolvida", {
+				titulo: "Marcada como feita",
+				descricao: atual.titulo,
+			}),
 		descartar: () =>
 			executar(
+				atual,
 				{ tipo: "descartar", pendenciaId: atual.id },
 				"resolvida",
-				"Descartada",
-				"Não era Pendência. Isso ajuda a calibrar a detecção.",
+				{
+					titulo: "Descartada",
+					descricao: "Não era Pendência. Isso ajuda a calibrar a detecção.",
+				},
 			),
 		escolher: (i: number) => {
 			setEscolha((s) => ({ ...s, [atual.id]: i }));
@@ -220,7 +262,8 @@ function Foco() {
 		const onKey = (e: KeyboardEvent) => {
 			const { acoes, atual, ocupado, menuAberto } = teclado.current;
 			if (!acoes || !atual || ocupado || menuAberto) return;
-			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			// Tecla segurada não sai resolvendo a fila inteira.
+			if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
 			const alvo = e.target as HTMLElement;
 			if (
 				/^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName) ||
@@ -248,7 +291,7 @@ function Foco() {
 		<div className="flex h-dvh">
 			<Trilho
 				naFila={fila.length}
-				adiadas={central.adiadas}
+				adiadas={adiadas}
 				fontes={central.fontes}
 				onSair={
 					central.demonstracao
@@ -262,8 +305,8 @@ function Foco() {
 			<main className="flex min-w-0 flex-1 flex-col items-center overflow-auto px-6 pb-10 pt-7">
 				<div className="flex w-full max-w-[680px] flex-col gap-4">
 					<LinhaProgresso
-						feitas={feitas}
-						total={total}
+						feitas={resolvidasHoje}
+						total={resolvidasHoje + fila.length}
 						faltam={fila.length}
 						resumo={resumo}
 						central={central}
@@ -275,18 +318,21 @@ function Foco() {
 							ocupado={ocupado}
 							onSim={() =>
 								executar(
+									suspeita,
 									{ tipo: "confirmar_resolucao", pendenciaId: suspeita.id },
 									"resolvida",
-									"Resolvida",
-									suspeita.titulo,
+									{ titulo: "Resolvida", descricao: suspeita.titulo },
 								)
 							}
 							onNao={() =>
 								executar(
+									suspeita,
 									{ tipo: "reabrir", pendenciaId: suspeita.id },
-									"resolvida",
-									"Continua aberta",
-									"Voltou pra fila.",
+									"fila",
+									{
+										titulo: "Continua aberta",
+										descricao: "Voltou pra fila.",
+									},
 								)
 							}
 						/>
