@@ -26,7 +26,12 @@ import type {
  * lê e escreve; a chave anônima não acessa nada.
  */
 
-export const fonteEnum = pgEnum("fonte", ["telegram", "gmail", "slack"]);
+export const fonteEnum = pgEnum("fonte", [
+	"telegram",
+	"gmail",
+	"slack",
+	"linear",
+]);
 export const tipoPendenciaEnum = pgEnum("tipo_pendencia", [
 	"pedido",
 	"decisao",
@@ -64,14 +69,14 @@ const criadoEm = () =>
 
 /**
  * Uma linha por conta conectada (a conta do Telegram, a do Gmail, cada
- * workspace do Slack). Só `central/estado-conector.ts` lê e escreve aqui.
+ * workspace do Slack e do Linear). Só `central/estado-conector.ts` lê e escreve aqui.
  * Segredos ficam no Keychain.
  */
 export const conector = pgTable(
 	"conector",
 	{
 		fonte: fonteEnum("fonte").notNull(),
-		/** Id do usuário no Telegram, e-mail no Gmail, team_id no Slack. */
+		/** Id do usuário no Telegram, e-mail no Gmail, team_id no Slack, id do workspace no Linear. */
 		contaId: text("conta_id").notNull(),
 		nome: text("nome"),
 		/** Ex.: domínio do workspace. */
@@ -83,7 +88,7 @@ export const conector = pgTable(
 		precisaDeVoce: boolean("precisa_de_voce").notNull().default(false),
 		/** O Bot já avisou desse problema. */
 		avisadoEm: timestamp("avisado_em", { withTimezone: true }),
-		/** Marcador da Fonte (ids por chat do Telegram, historyId do Gmail). */
+		/** Marcador da Fonte (ids por chat do Telegram, historyId do Gmail, issues a fazer do Linear). */
 		cursor: text("cursor"),
 		/** Tudo até aqui foi lido e gravado; a próxima leitura parte daqui. */
 		lidoAte: timestamp("lido_ate", { withTimezone: true }),
@@ -314,6 +319,46 @@ export const fioParticipado = pgTable(
 		ultimaEm: timestamp("ultima_em", { withTimezone: true }).notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.fonte, t.conversaId, t.fio] })],
+).enableRLS();
+
+/**
+ * A opção "Usar o Milagre" (uma linha só). A Central liga e desliga; o worker
+ * confere pela CLI e conta o que achou. Só `central/milagre.ts` mexe aqui.
+ */
+export const milagre = pgTable("milagre", {
+	id: text("id").primaryKey().default("unico"),
+	ligado: boolean("ligado").notNull().default(false),
+	/** Workspaces do Linear que o Milagre enxerga. */
+	workspaces: jsonb("workspaces")
+		.$type<{ id: string; nome: string }[]>()
+		.notNull()
+		.default(sql`'[]'::jsonb`),
+	erro: text("erro"),
+	/** null: ligado agora, o worker ainda não olhou. */
+	conferidoEm: timestamp("conferido_em", { withTimezone: true }),
+}).enableRLS();
+
+/** Chat do Milagre pedido a partir de uma Pendência. O id é o do toque. */
+export const chatMilagre = pgTable(
+	"chat_milagre",
+	{
+		id: uuid("id").primaryKey(),
+		pendenciaId: uuid("pendencia_id")
+			.notNull()
+			.references(() => pendencia.id, { onDelete: "cascade" }),
+		/** "abrindo" é gravado antes de falar com o Milagre. */
+		status: text("status")
+			.$type<"pedido" | "abrindo" | "aberto" | "falhou">()
+			.notNull()
+			.default("pedido"),
+		link: text("link"),
+		erro: text("erro"),
+		criadoEm: criadoEm(),
+	},
+	(t) => [
+		index("chat_milagre_pendencia_idx").on(t.pendenciaId),
+		index("chat_milagre_status_idx").on(t.status),
+	],
 ).enableRLS();
 
 export const resumoEnvio = pgTable("resumo_envio", {

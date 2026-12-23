@@ -5,12 +5,13 @@ import { RepoMemoria } from "./memoria.ts";
 const agora = new Date("2026-12-21T12:00:00Z");
 
 describe("Conectores na memória", () => {
-	it("lista as três Fontes e os workspaces do Slack", async () => {
+	it("lista as Fontes e os workspaces do Slack", async () => {
 		const vm = await new RepoMemoria([]).carregarConectores(agora);
 		expect(vm.conectores.map((c) => c.fonte)).toEqual([
 			"telegram",
 			"gmail",
 			"slack",
+			"linear",
 		]);
 		expect(vm.conectores[2]?.contas.length).toBe(2);
 	});

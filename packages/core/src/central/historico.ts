@@ -196,6 +196,10 @@ const ACAO: Record<TipoToque, { rotulo: string; feito: string }> = {
 	pausar: { rotulo: "Pausar", feito: "Pausada" },
 	retomar: { rotulo: "Retomar", feito: "Retomada" },
 	remover_conta: { rotulo: "Remover", feito: "Removida" },
+	ligar_milagre: { rotulo: "Usar o Milagre", feito: "Ligado" },
+	desligar_milagre: { rotulo: "Parar de usar o Milagre", feito: "Desligado" },
+	ler_workspace: { rotulo: "Ler workspace", feito: "Pedido gravado" },
+	abrir_chat: { rotulo: "Abrir no Milagre", feito: "Chat aberto" },
 };
 
 const NOVO_STATUS: Record<Comando["tipo"], StatusPendencia> = {
@@ -209,7 +213,7 @@ const NOVO_STATUS: Record<Comando["tipo"], StatusPendencia> = {
 
 /** Eventos que não são o começo nem o fim de uma ação sua. */
 const EM_VOLTA: Record<string, { onde: LugarPasso; titulo: string }> = {
-	criada: { onde: "mac", titulo: "A triagem criou a Pendência" },
+	criada: { onde: "mac", titulo: "A Pendência foi criada" },
 	cobranca: { onde: "fonte", titulo: "Chegou uma Cobrança" },
 	suspeita: { onde: "mac", titulo: "A triagem marcou como suspeita" },
 	alerta: { onde: "bot", titulo: "O Bot mandou um Alerta" },
@@ -219,6 +223,12 @@ const EM_VOLTA: Record<string, { onde: LugarPasso; titulo: string }> = {
 	},
 	envio_incerto: { onde: "banco", titulo: "Um envio ficou incerto" },
 	desfeito: { onde: "banco", titulo: "Outra ação foi desfeita" },
+	fechada_na_fonte: {
+		onde: "fonte",
+		titulo: "Saiu de “a fazer” na Fonte e fechou sozinha",
+	},
+	chat_aberto: { onde: "mac", titulo: "Um Chat abriu no Milagre" },
+	chat_falhou: { onde: "mac", titulo: "Um Chat não abriu no Milagre" },
 };
 
 const MIN = 60_000;
@@ -480,6 +490,31 @@ function passosDoEnvio(a: LinhaAcao, fonte: string, c: Contexto): PassoBruto[] {
 	return passos;
 }
 
+/** O que o worker contou do Chat pedido por este toque. */
+const fimDoChat = (t: LinhaToque | null, c: Contexto) =>
+	t?.tipo === "abrir_chat"
+		? c.eventos.find((e) => e.dados?.chat === t.id)
+		: undefined;
+
+/** Do banco até o Milagre: só o "Abrir no Milagre". */
+function passosDoChat(t: LinhaToque, c: Contexto): PassoBruto[] {
+	const fim = fimDoChat(t, c);
+	const abriu = fim?.tipo === "chat_aberto";
+	return [
+		{
+			em: fim?.criadoEm ?? null,
+			onde: "mac",
+			estado: !fim ? "espera" : abriu ? "ok" : "erro",
+			titulo: !fim
+				? "O Mac abre o Chat"
+				: abriu
+					? "O Chat abriu no Milagre"
+					: "O Chat não abriu",
+			detalhe: fim ? texto(fim.dados?.erro) : "Ainda não",
+		},
+	];
+}
+
 function passosDoDesfazer(a: LinhaAcao, c: Contexto): PassoBruto[] {
 	const t = c.toques.find(
 		(x) =>
@@ -512,7 +547,12 @@ function emVolta(
 	const ate = fim.getTime() + DEPOIS_MS;
 	const perto = (d: Date) => d.getTime() >= de && d.getTime() <= ate;
 	const outros: PassoBruto[] = c.eventos.flatMap((e) => {
-		if (!perto(e.criadoEm) || (a && e.dados?.acaoId === a.id)) return [];
+		if (
+			!perto(e.criadoEm) ||
+			(a && e.dados?.acaoId === a.id) ||
+			(t && e.dados?.chat === t.id)
+		)
+			return [];
 		const acaoSua = e.tipo in NOVO_STATUS;
 		const v = acaoSua
 			? {
@@ -570,7 +610,16 @@ const RESULTADO_ACAO: Record<StatusAcao, ResultadoAcao> = {
 	desfeita: "desfeita",
 };
 
-function resultadoDe(t: LinhaToque | null, a: LinhaAcao | null): ResultadoAcao {
+function resultadoDe(
+	t: LinhaToque | null,
+	a: LinhaAcao | null,
+	c: Contexto,
+): ResultadoAcao {
+	if (t?.tipo === "abrir_chat" && t.resultado === "aceita") {
+		const fim = fimDoChat(t, c);
+		if (!fim) return "esperando";
+		return fim.tipo === "chat_aberto" ? "salva" : "falhou";
+	}
 	if (a && (!t || t.resultado === "aceita"))
 		return a.status === "executada" && a.tipo === "responder"
 			? "enviada"
@@ -608,6 +657,23 @@ function explicar(
 		.at(-1);
 	const naoValeu = responde ? "A resposta não saiu" : `“${rotulo}” não valeu`;
 	const erro = t?.erro?.mensagem.replace(/\.$/, "") ?? "motivo desconhecido";
+	if (tipo === "abrir_chat" && t?.resultado === "aceita") {
+		const fim = fimDoChat(t, c);
+		if (!fim)
+			return {
+				veredito: "O Chat ainda não abriu",
+				motivo: "Quem abre é o Mac: ele precisa estar acordado.",
+			};
+		return fim.tipo === "chat_aberto"
+			? {
+					veredito: `O Chat abriu${levou(fim.criadoEm)}`,
+					motivo: "A Pendência continua na fila até você resolver.",
+				}
+			: {
+					veredito: "O Chat não abriu",
+					motivo: `${texto(fim.dados?.erro) ?? "Motivo desconhecido"}.`,
+				};
+	}
 	switch (r) {
 		case "enviada":
 			return {
@@ -677,13 +743,17 @@ function montarAcao(
 	const fonteId = c.p?.fonte ?? t?.fonte ?? null;
 	const fonte = fonteId ? nomeFonte(fonteId) : "Fonte";
 	const inicio = t?.tocadoEm ?? a?.criadoEm ?? c.agora;
-	const resultado = resultadoDe(t, a);
+	const resultado = resultadoDe(t, a, c);
 
 	const gravada: PassoBruto = {
 		em: t?.terminadoEm ?? a?.criadoEm ?? null,
 		onde: "banco",
 		estado: "ok",
-		titulo: responde ? "Resposta gravada" : "Gravada",
+		titulo: responde
+			? "Resposta gravada"
+			: tipo === "abrir_chat"
+				? "Pedido gravado"
+				: "Gravada",
 		detalhe: a && `Pendência virou ${NOVO_STATUS[a.tipo]}, versão ${a.versao}`,
 		dados: {
 			acao: a?.id,
@@ -692,6 +762,8 @@ function montarAcao(
 		},
 	};
 	const fluxo = t ? passosDoPedido(t, gravada) : [gravada];
+	if (tipo === "abrir_chat" && t?.resultado === "aceita")
+		fluxo.push(...passosDoChat(t, c));
 	if (a?.status === "desfeita") fluxo.push(...passosDoDesfazer(a, c));
 	else if (a && responde) fluxo.push(...passosDoEnvio(a, fonte, c));
 	else if (responde)
@@ -731,8 +803,8 @@ function montarAcao(
 		problema:
 			RUINS.has(resultado) ||
 			(resultado === "esperando" &&
-				!!a &&
-				c.agora.getTime() - a.executarApos.getTime() > ESPERA_NORMAL_MS),
+				c.agora.getTime() - (a?.executarApos ?? inicio).getTime() >
+					ESPERA_NORMAL_MS),
 		...explicar(resultado, tipo, t, a, fonte, banco, c),
 		alvo: c.p?.pessoa ?? t?.nome ?? (fonteId ? fonte : "Sem nome"),
 		pendencia: c.p?.titulo ?? null,

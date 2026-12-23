@@ -19,7 +19,7 @@ import {
 	pessoa,
 	pessoaContato,
 } from "../db/schema.ts";
-import { FONTES, type TipoFonte } from "../dominio.ts";
+import { FONTES, type TipoFonte, temVariasContas } from "../dominio.ts";
 import { inicioDoDia } from "../fuso.ts";
 import {
 	type ComandoConector,
@@ -39,6 +39,13 @@ import {
 	type RepoHistorico,
 } from "./historico.ts";
 import { montarCentral, type RegistroPendencia } from "./memoria.ts";
+import {
+	chatsDas,
+	type EstadoMilagre,
+	executarMilagre,
+	lerMilagre,
+} from "./milagre.ts";
+import type { ComandoMilagre, RepoMilagre } from "./milagre-tipos.ts";
 import type { ComandoPessoas, PessoasVM, RepoPessoas } from "./pessoas.ts";
 import { comRastro, lerHistorico, relatar } from "./rastro.ts";
 import {
@@ -57,6 +64,7 @@ import {
 	alvoDePessoas,
 	alvoDoComando,
 	alvoDoConector,
+	alvoDoMilagre,
 	type Relato,
 	type Toque,
 } from "./toque.ts";
@@ -141,8 +149,13 @@ async function silenciar(
 }
 
 /** Uma linha por Fonte, pro indicador do Trilho. */
-function resumirFontes(contas: ContaConector[]): FonteVM[] {
+function resumirFontes(
+	contas: ContaConector[],
+	milagre: EstadoMilagre,
+): FonteVM[] {
 	return FONTES.flatMap((fonte) => {
+		// Com o Milagre desligado, o Linear não é lido nem conta como problema.
+		if (fonte === "linear" && !milagre.ligado) return [];
 		const suas = contas.filter((c) => c.fonte === fonte);
 		if (suas.length === 0) return [];
 		const ruins = suas.filter((c) => c.erro && !c.pausada);
@@ -155,7 +168,9 @@ function resumirFontes(contas: ContaConector[]): FonteVM[] {
 				: null,
 			erro: ruins.length
 				? ruins
-						.map((c) => (fonte === "slack" ? `${c.nome}: ${c.erro}` : c.erro))
+						.map((c) =>
+							temVariasContas(fonte) ? `${c.nome}: ${c.erro}` : c.erro,
+						)
 						.join("; ")
 				: null,
 		};
@@ -164,7 +179,12 @@ function resumirFontes(contas: ContaConector[]): FonteVM[] {
 
 /** Repositório da Central no Supabase. O worker executa as ações pendentes. */
 export class RepoDrizzle
-	implements RepoCentral, RepoPessoas, RepoConectores, RepoHistorico
+	implements
+		RepoCentral,
+		RepoPessoas,
+		RepoConectores,
+		RepoHistorico,
+		RepoMilagre
 {
 	private readonly db: Db;
 
@@ -228,6 +248,14 @@ export class RepoDrizzle
 		const abertas = linhas
 			.filter((l) => l.p.status === "aberta")
 			.map((l) => l.p.id);
+		const [contas, milagre, chats] = await Promise.all([
+			listarContas(this.db),
+			lerMilagre(this.db),
+			chatsDas(
+				this.db,
+				linhas.filter((l) => !l.p.resolvidaEm).map((l) => l.p.id),
+			),
+		]);
 		const falhas = new Map<string, FalhaEnvioVM>();
 		if (abertas.length > 0) {
 			const acoes = await this.db
@@ -280,6 +308,7 @@ export class RepoDrizzle
 				contatoId: p.contatoId,
 				emGrupo: p.emGrupo,
 				silenciada,
+				chat: chats.get(p.id) ?? null,
 				criadaEm: p.criadaEm,
 				resolvidaEm: p.resolvidaEm,
 			}),
@@ -287,7 +316,8 @@ export class RepoDrizzle
 
 		return montarCentral(registros, agora, {
 			demonstracao: false,
-			fontes: resumirFontes(await listarContas(this.db)),
+			fontes: resumirFontes(contas, milagre),
+			milagre: milagre.ligado,
 		});
 	}
 
@@ -378,12 +408,13 @@ export class RepoDrizzle
 		agora: Date,
 	): Promise<Omit<ConectoresVM, "bot" | "noMac">> {
 		const semana = new Date(agora.getTime() - 7 * 24 * 60 * 60 * 1000);
-		const [contas, contagens] = await Promise.all([
+		const [contas, milagre, contagens] = await Promise.all([
 			listarContas(this.db),
+			lerMilagre(this.db),
 			this.db
 				.select({
 					fonte: pendencia.fonte,
-					// No Slack a conversa é "equipe:canal": conta por workspace.
+					// No Slack e no Linear a conversa começa pela conta: conta por workspace.
 					conta: sql<string>`split_part(${pendencia.conversaId}, ':', 1)`,
 					n: sql<number>`count(*)::int`,
 				})
@@ -396,7 +427,7 @@ export class RepoDrizzle
 		const iso = (d: Date | null) => d?.toISOString() ?? null;
 		const conectores: ConectorVM[] = FONTES.map((fonte) => {
 			const suas = contas.filter((c) => c.fonte === fonte);
-			const varias = fonte === "slack";
+			const varias = temVariasContas(fonte);
 			// Com várias contas, o estado aparece em cada uma.
 			const c = varias ? undefined : suas[0];
 			return {
@@ -423,7 +454,30 @@ export class RepoDrizzle
 				})),
 			};
 		});
-		return { conectores, agora: agora.toISOString(), demonstracao: false };
+		return {
+			conectores,
+			milagre: {
+				ligado: milagre.ligado,
+				conferindo: milagre.ligado && !milagre.conferidoEm,
+				erro: milagre.erro,
+				disponiveis: milagre.workspaces.filter(
+					(w) =>
+						!contas.some((c) => c.fonte === "linear" && c.contaId === w.id),
+				),
+			},
+			agora: agora.toISOString(),
+			demonstracao: false,
+		};
+	}
+
+	executarMilagre(
+		cmd: ComandoMilagre,
+		agora: Date,
+		toque?: Toque,
+	): Promise<void> {
+		return comRastro(this.db, toque, alvoDoMilagre(cmd), () =>
+			executarMilagre(this.db, cmd, agora, toque?.id ?? crypto.randomUUID()),
+		);
 	}
 
 	async idTelegram(): Promise<string | null> {

@@ -1,4 +1,5 @@
 import type { TipoFonte } from "../dominio.ts";
+import type { MilagreVM } from "./milagre-tipos.ts";
 import type { Toque } from "./toque.ts";
 
 /*
@@ -6,7 +7,7 @@ import type { Toque } from "./toque.ts";
  * pede (pausar, sincronizar); quem lê é o worker. Datas em ISO.
  */
 
-/** Uma conta dentro de um Conector que tem várias (workspace do Slack). */
+/** Uma conta dentro de um Conector que tem várias (workspace do Slack ou do Linear). */
 export interface ContaConectorVM {
 	id: string;
 	nome: string;
@@ -32,13 +33,14 @@ export interface ConectorVM {
 	pausado: boolean;
 	sincronizando: boolean;
 	pendencias7d: number;
-	/** Só no Slack. */
+	/** Só no Slack e no Linear. */
 	contas: ContaConectorVM[];
 }
 
 export interface ConectoresVM {
 	conectores: ConectorVM[];
 	bot: { configurado: boolean };
+	milagre: MilagreVM;
 	/** Só no Mac dá pra mexer nos tokens (Keychain) e testar o Bot. */
 	noMac: boolean;
 	agora: string;

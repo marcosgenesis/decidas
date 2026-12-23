@@ -9,7 +9,18 @@ import {
 	planejarTriagem,
 	type Triador,
 } from "@decidas/core/triagem";
-import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	lte,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
 import { log } from "./log.ts";
 
 /** Lote normal sai a cada 10 min; mensagem prioritária (VIP) sai no próximo tick. */
@@ -81,7 +92,13 @@ export async function cicloTriagem(
 	const descartadas = await db
 		.select({ titulo: t.pendencia.titulo, trecho: t.pendencia.trecho })
 		.from(t.pendencia)
-		.where(eq(t.pendencia.status, "descartada"))
+		.where(
+			and(
+				eq(t.pendencia.status, "descartada"),
+				// Issue não passa pela triagem: não ensina nada sobre mensagens.
+				ne(t.pendencia.fonte, "linear"),
+			),
+		)
 		.orderBy(sql`${t.pendencia.resolvidaEm} desc nulls last`)
 		.limit(EXEMPLOS_DESCARTADOS);
 	const mensagens = fila.map(reviver);

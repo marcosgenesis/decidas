@@ -1,5 +1,10 @@
 import { opcoesAdiamento, proximoResumo } from "../agenda.ts";
-import type { StatusPendencia, TipoFonte, TipoPendencia } from "../dominio.ts";
+import {
+	type StatusPendencia,
+	type TipoFonte,
+	type TipoPendencia,
+	temVariasContas,
+} from "../dominio.ts";
 import { inicioDoDia } from "../fuso.ts";
 import { ordenarPendencias } from "../prioridade.ts";
 import { linkTelegram } from "../telegram/index.ts";
@@ -17,6 +22,13 @@ import {
 	montarHistorico,
 	type RepoHistorico,
 } from "./historico.ts";
+import {
+	type ComandoMilagre,
+	MILAGRE_DESLIGADO,
+	MilagreRecusou,
+	type MilagreVM,
+	type RepoMilagre,
+} from "./milagre-tipos.ts";
 import type {
 	ComandoPessoas,
 	ContatoVM,
@@ -26,6 +38,7 @@ import type {
 import {
 	AcaoNaoDesfeita,
 	type CentralVM,
+	type ChatVM,
 	type Comando,
 	type FalhaEnvioVM,
 	PendenciaNaoEncontrada,
@@ -41,6 +54,7 @@ import {
 	alvoDePessoas,
 	alvoDoComando,
 	alvoDoConector,
+	alvoDoMilagre,
 	type Relato,
 	type Toque,
 } from "./toque.ts";
@@ -78,6 +92,7 @@ export interface RegistroPendencia {
 	emGrupo?: boolean;
 	silenciada?: boolean;
 	versao?: number;
+	chat?: ChatVM | null;
 	criadaEm: Date;
 	resolvidaEm: Date | null;
 }
@@ -87,8 +102,8 @@ export function linkDaFonte(
 	conversaId: string,
 	mensagemId: string,
 ): string | null {
-	// Slack precisa do domínio do workspace: o link vem guardado na Pendência.
-	if (fonte === "slack") return null;
+	// Slack e Linear dependem do workspace: o link vem guardado na Pendência.
+	if (temVariasContas(fonte)) return null;
 	if (fonte === "gmail")
 		return `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(conversaId)}`;
 	return linkTelegram(conversaId, mensagemId);
@@ -122,6 +137,7 @@ export function paraVM(r: RegistroPendencia): PendenciaVM {
 		podeVip: !!r.contatoId,
 		emGrupo: r.emGrupo ?? false,
 		silenciada: r.silenciada ?? false,
+		chat: r.chat ?? null,
 	};
 }
 
@@ -138,7 +154,7 @@ const ordenaveis = (lista: RegistroPendencia[]) =>
 export function montarCentral(
 	registros: RegistroPendencia[],
 	agora: Date,
-	extra: Pick<CentralVM, "fontes" | "demonstracao">,
+	extra: Pick<CentralVM, "fontes" | "milagre" | "demonstracao">,
 ): CentralVM {
 	const meiaNoite = inicioDoDia(agora);
 	const fila = ordenarPendencias(
@@ -160,6 +176,7 @@ export function montarCentral(
 				r.resolvidaEm >= meiaNoite,
 		).length,
 		fontes: extra.fontes,
+		milagre: extra.milagre,
 		proximoResumo: proximoResumo(agora).toISOString(),
 		opcoesAdiamento: opcoesAdiamento(agora).map((o) => ({
 			rotulo: o.rotulo,
@@ -211,12 +228,23 @@ interface PessoaMemoria {
 }
 
 export class RepoMemoria
-	implements RepoCentral, RepoPessoas, RepoConectores, RepoHistorico
+	implements
+		RepoCentral,
+		RepoPessoas,
+		RepoConectores,
+		RepoHistorico,
+		RepoMilagre
 {
 	private readonly toques: LinhaToque[] = [];
 	private readonly historico: LinhasHistorico;
 	private readonly acoes = new Map<string, AcaoMemoria>();
 	private conectores: ConectorVM[] | null = null;
+	private readonly milagre: MilagreVM = {
+		ligado: false,
+		conferindo: false,
+		erro: null,
+		disponiveis: [{ id: "demo-linear-2", nome: "Lumen Tech" }],
+	};
 	private seq = 0;
 
 	private readonly registros: RegistroPendencia[];
@@ -262,16 +290,19 @@ export class RepoMemoria
 		const cs = this.obterConectores(agora);
 		return montarCentral(this.registros, agora, {
 			demonstracao: this.demonstracao,
-			fontes: cs.map((c) => ({
-				fonte: c.fonte,
-				ativo: !c.pausado,
-				ultimaSincronizacao: c.sincronizadoEm,
-				erro:
-					c.erro ??
-					(c.contas.some((x) => x.erro)
-						? `Problema em ${c.contas.filter((x) => x.erro).length} workspace`
-						: null),
-			})),
+			milagre: this.milagre.ligado,
+			fontes: cs
+				.filter((c) => c.fonte !== "linear" || this.milagre.ligado)
+				.map((c) => ({
+					fonte: c.fonte,
+					ativo: !c.pausado,
+					ultimaSincronizacao: c.sincronizadoEm,
+					erro:
+						c.erro ??
+						(c.contas.some((x) => x.erro)
+							? `Problema em ${c.contas.filter((x) => x.erro).length} workspace`
+							: null),
+				})),
 		});
 	}
 
@@ -334,6 +365,26 @@ export class RepoMemoria
 					},
 				],
 			},
+			{
+				...base,
+				fonte: "linear",
+				conta: null,
+				sincronizadoEm: ha(2),
+				pendencias7d: conta("linear"),
+				contas: [
+					{
+						id: "demo-linear",
+						nome: "Acme",
+						detalhe: null,
+						conectada: true,
+						erro: null,
+						sincronizadaEm: ha(2),
+						pausada: false,
+						sincronizando: false,
+						pendencias7d: conta("linear"),
+					},
+				],
+			},
 		];
 		return this.conectores;
 	}
@@ -343,6 +394,7 @@ export class RepoMemoria
 	): Promise<Omit<ConectoresVM, "bot" | "noMac">> {
 		return {
 			conectores: structuredClone(this.obterConectores(agora)),
+			milagre: structuredClone(this.milagre),
 			agora: agora.toISOString(),
 			demonstracao: this.demonstracao,
 		};
@@ -434,7 +486,19 @@ export class RepoMemoria
 			{
 				toques: [...h.toques, ...this.toques],
 				acoes: [...h.acoes, ...acoes],
-				eventos: h.eventos,
+				eventos: [
+					...h.eventos,
+					// O Chat da demonstração abre junto com o pedido.
+					...this.toques
+						.filter((t) => t.tipo === "abrir_chat" && t.resultado === "aceita")
+						.map((t) => ({
+							id: t.id,
+							pendenciaId: t.pendenciaId,
+							tipo: "chat_aberto",
+							dados: { chat: t.id },
+							criadoEm: t.terminadoEm ?? t.tocadoEm,
+						})),
+				],
 				pendencias: [
 					...h.pendencias,
 					...this.registros.map((r) => ({ ...r, link: r.link ?? null })),
@@ -477,6 +541,8 @@ export class RepoMemoria
 				else c.pausado = cmd.pausado;
 				return;
 			case "remover_conta":
+				if (conta && c.fonte === "linear")
+					this.milagre.disponiveis.push({ id: conta.id, nome: conta.nome });
 				c.contas = c.contas.filter((x) => x.id !== cmd.contaId);
 				return;
 			case "registrar_conta":
@@ -496,6 +562,45 @@ export class RepoMemoria
 				];
 				return;
 		}
+	}
+
+	executarMilagre(
+		cmd: ComandoMilagre,
+		agora: Date,
+		toque?: Toque,
+	): Promise<void> {
+		return this.comRastro(toque, alvoDoMilagre(cmd), () =>
+			this.mudarMilagre(cmd, agora),
+		);
+	}
+
+	private async mudarMilagre(cmd: ComandoMilagre, agora: Date) {
+		if (cmd.tipo === "ligar") {
+			this.milagre.ligado = cmd.ligado;
+			return;
+		}
+		if (!this.milagre.ligado) throw new MilagreRecusou(MILAGRE_DESLIGADO);
+		if (cmd.tipo === "ler_workspace") {
+			const w = this.milagre.disponiveis.find((x) => x.id === cmd.id);
+			if (!w) throw new MilagreRecusou("Esse workspace não está no Milagre.");
+			this.milagre.disponiveis = this.milagre.disponiveis.filter(
+				(x) => x !== w,
+			);
+			return this.mudarConector(
+				{
+					tipo: "registrar_conta",
+					fonte: "linear",
+					contaId: w.id,
+					nome: w.nome,
+					detalhe: null,
+				},
+				agora,
+			);
+		}
+		const p = this.registros.find((r) => r.id === cmd.pendenciaId);
+		if (!p) throw new PendenciaNaoEncontrada(cmd.pendenciaId);
+		// Na demonstração não há Mac pra abrir o Chat: finge que abriu.
+		p.chat = { status: "aberto", link: "milagre://chat", erro: null };
 	}
 
 	executar(

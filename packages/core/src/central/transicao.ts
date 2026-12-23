@@ -19,9 +19,17 @@ const POR_RESOLVER: ReadonlySet<StatusPendencia> = new Set([
 	"suspeita",
 ]);
 
+const JA_ESTA: Record<StatusPendencia, string> = {
+	aberta: "está aberta",
+	adiada: "está adiada",
+	suspeita: "está esperando você confirmar se resolveu",
+	feita: "já foi resolvida",
+	descartada: "já foi descartada",
+};
+
 export class TransicaoInvalida extends Error {
-	constructor(cmd: Comando["tipo"], status: StatusPendencia) {
-		super(`Não dá pra ${cmd} uma Pendência ${status}`);
+	constructor(status: StatusPendencia) {
+		super(`Essa Pendência ${JA_ESTA[status]}.`);
 		this.name = "TransicaoInvalida";
 	}
 }
@@ -34,7 +42,7 @@ export function transicao(
 ): Transicao {
 	const imediato = { adiadaAte: null, executarApos: agora };
 	const exige = (permitidos: ReadonlySet<StatusPendencia>) => {
-		if (!permitidos.has(atual)) throw new TransicaoInvalida(cmd.tipo, atual);
+		if (!permitidos.has(atual)) throw new TransicaoInvalida(atual);
 	};
 	switch (cmd.tipo) {
 		case "responder":

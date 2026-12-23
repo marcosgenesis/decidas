@@ -125,6 +125,10 @@ function meta(p: PendenciaVM, agora: Date): string {
 	return escaparHtml(partes.join(" · "));
 }
 
+/** Issue sem descrição não tem trecho. */
+const citar = (trecho: string, limite: number) =>
+	trecho ? [`<i>“${escaparHtml(cortar(trecho, limite))}”</i>`] : [];
+
 export function montarResumo(
 	vm: CentralVM,
 	horario: Date,
@@ -141,7 +145,7 @@ export function montarResumo(
 			"",
 			`<b>${i + 1}. ${escaparHtml(p.titulo)}</b>`,
 			meta(p, agora),
-			`<i>“${escaparHtml(cortar(p.trecho, LIMITE_TRECHO_BOT))}”</i>`,
+			...citar(p.trecho, LIMITE_TRECHO_BOT),
 		);
 	});
 	const resto = total - topo.length;
@@ -159,7 +163,7 @@ export function montarResumo(
 		html: linhas.join("\n"),
 		botoes: topo.map((p, i) => [
 			{
-				texto: `${i + 1} · Responder`,
+				texto: `${i + 1} · ${p.rascunhos.length ? "Responder" : "Ver"}`,
 				dados: codificarAcao({ tipo: "ver", pendenciaId: p.id }),
 			},
 			{
@@ -183,8 +187,13 @@ export function montarCartao(
 	const linhas = [
 		`${opcoes.alerta ? "⚡ " : ""}<b>${escaparHtml(p.titulo)}</b>`,
 		meta(p, agora),
-		`<i>“${escaparHtml(cortar(p.trecho, LIMITE_TRECHO_BOT * 2))}”</i>`,
+		...citar(p.trecho, LIMITE_TRECHO_BOT * 2),
 	];
+	// Sem resposta pra mandar daqui, o caminho é a Fonte.
+	if (p.fonte === "linear" && p.link)
+		linhas.push(
+			`<a href="${escaparHtml(p.link).replace(/"/g, "&quot;")}">Abrir no Linear</a>`,
+		);
 	if (p.falhaEnvio) {
 		const { incerta, motivo, texto } = p.falhaEnvio;
 		linhas.push(
@@ -231,9 +240,10 @@ export function montarCartao(
 			],
 			[
 				...(p.podeVip ? [botaoVip(p.id, p.vip)] : []),
-				botaoSilenciar(p.id, p.silenciada),
+				// No Linear a conversa é a própria issue: não há o que silenciar.
+				...(p.fonte === "linear" ? [] : [botaoSilenciar(p.id, p.silenciada)]),
 			],
-		],
+		].filter((linha) => linha.length > 0),
 	};
 }
 

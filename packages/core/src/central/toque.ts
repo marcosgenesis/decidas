@@ -1,5 +1,6 @@
 import type { StatusPendencia, TipoFonte } from "../dominio.ts";
 import type { ComandoConector } from "./conectores.ts";
+import type { ComandoMilagre } from "./milagre-tipos.ts";
 import type { ComandoPessoas } from "./pessoas.ts";
 import type { Comando, Preferencia } from "./tipos.ts";
 
@@ -19,7 +20,11 @@ export type TipoToque =
 	| "sincronizar"
 	| "pausar"
 	| "retomar"
-	| "remover_conta";
+	| "remover_conta"
+	| "ligar_milagre"
+	| "desligar_milagre"
+	| "ler_workspace"
+	| "abrir_chat";
 
 export const TIPOS_TOQUE = [
 	"responder",
@@ -37,6 +42,10 @@ export const TIPOS_TOQUE = [
 	"pausar",
 	"retomar",
 	"remover_conta",
+	"ligar_milagre",
+	"desligar_milagre",
+	"ler_workspace",
+	"abrir_chat",
 ] as const satisfies readonly TipoToque[];
 
 /** Estado de uma Pendência num instante: o da tela ou o do banco. */
@@ -116,4 +125,18 @@ export function alvoDoConector(
 	const tipo =
 		c.tipo === "pausar" ? (c.pausado ? "pausar" : "retomar") : c.tipo;
 	return { tipo, fonte: c.fonte };
+}
+
+export function alvoDoMilagre(c: ComandoMilagre): AlvoToque {
+	switch (c.tipo) {
+		case "ligar":
+			return {
+				tipo: c.ligado ? "ligar_milagre" : "desligar_milagre",
+				nome: "Milagre",
+			};
+		case "ler_workspace":
+			return { tipo: "ler_workspace", fonte: "linear" };
+		case "abrir_chat":
+			return { tipo: "abrir_chat", pendenciaId: c.pendenciaId };
+	}
 }

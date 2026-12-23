@@ -21,7 +21,7 @@ Algo que exige uma ação do usuário, detectado numa Fonte. É sempre um Pedido
 _Avoid_: Item, task, tarefa, demanda, notificação
 
 **Pedido**:
-Pendência em que alguém espera que o usuário faça ou entregue algo ("me manda o relatório"). Inclui Promessas.
+Pendência em que alguém espera que o usuário faça ou entregue algo ("me manda o relatório"). Inclui Promessas e as issues do Linear atribuídas a ele que ninguém começou.
 _Avoid_: Request, solicitação
 
 **Promessa**:
@@ -69,6 +69,14 @@ _Avoid_: Arquivar, ignorar, excluir
 **Resolução Suspeita**:
 Quando o usuário age sobre uma Pendência fora do Decidas (ex.: responde direto no Telegram); o Decidas pergunta se resolveu em vez de fechar sozinho.
 _Avoid_: Auto-close, resolução automática
+
+**Fechamento na Fonte**:
+Quando a própria Fonte afirma que acabou (a issue do Linear saiu de "a fazer"); a Pendência fecha sem perguntar.
+_Avoid_: Auto-close, sincronização
+
+**Chat**:
+Conversa com um agente no Milagre, aberta a partir de uma Pendência pra ajudar a resolvê-la. Abrir um Chat não resolve a Pendência.
+_Avoid_: Sessão, agente, bot
 
 **Envio Incerto**:
 Quando não dá pra saber se uma resposta saiu na Fonte; a Pendência volta pra Central e o usuário confere, sem reenvio automático.

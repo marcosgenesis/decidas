@@ -136,7 +136,7 @@ export function historicoDemo(agora: Date): LinhasHistorico {
 				banco: { status: "suspeita", versao: 1 },
 				erro: {
 					nome: "TransicaoInvalida",
-					mensagem: "Não dá pra responder uma Pendência suspeita",
+					mensagem: "Essa Pendência está esperando você confirmar se resolveu.",
 				},
 			},
 		},

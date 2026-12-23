@@ -2,7 +2,7 @@
  * Tipos do domínio do Decidas. Vocabulário em CONTEXT.md.
  */
 
-export const FONTES = ["telegram", "gmail", "slack"] as const;
+export const FONTES = ["telegram", "gmail", "slack", "linear"] as const;
 export type TipoFonte = (typeof FONTES)[number];
 
 export type TipoPendencia = "pedido" | "decisao" | "promessa";
@@ -23,6 +23,10 @@ export type StatusPendencia =
 	| "descartada";
 
 export type TipoAcao = "responder" | "adiar" | "feito" | "descartar";
+
+/** Fontes em que você pode ter mais de uma conta (workspaces). */
+export const temVariasContas = (f: TipoFonte) =>
+	f === "slack" || f === "linear";
 
 /** Referência a uma conversa/mensagem dentro de uma Fonte. */
 export interface OrigemRef {

@@ -95,6 +95,8 @@ export interface CartaoProps {
 	onDescartar: () => void;
 	onVip: (ativo: boolean) => void;
 	onSilenciar: (ativo: boolean) => void;
+	/** null: "Usar o Milagre" está desligado. */
+	milagre: React.ReactNode;
 }
 
 const ITEM_MENU =
@@ -152,59 +154,64 @@ export function CartaoPendencia(props: CartaoProps) {
 							<Icone icon={ArrowUpRight01Icon} size={18} />
 						</a>
 					)}
-					<Menu.Root modal={false}>
-						<Menu.Trigger asChild>
-							<Botao
-								variante="fantasma"
-								tamanho="icone"
-								className="size-7"
-								aria-label="Mais opções"
-								disabled={props.ocupado}
-							>
-								<Icone icon={MoreHorizontalIcon} />
-							</Botao>
-						</Menu.Trigger>
-						<Menu.Portal>
-							<Menu.Content
-								align="end"
-								sideOffset={8}
-								className={cn(CONTEUDO_MENU, "w-[264px]")}
-							>
-								{p.podeVip && (
+					{/* No Linear não há pessoa pra VIP nem conversa pra silenciar. */}
+					{p.fonte !== "linear" && (
+						<Menu.Root modal={false}>
+							<Menu.Trigger asChild>
+								<Botao
+									variante="fantasma"
+									tamanho="icone"
+									className="size-7"
+									aria-label="Mais opções"
+									disabled={props.ocupado}
+								>
+									<Icone icon={MoreHorizontalIcon} />
+								</Botao>
+							</Menu.Trigger>
+							<Menu.Portal>
+								<Menu.Content
+									align="end"
+									sideOffset={8}
+									className={cn(CONTEUDO_MENU, "w-[264px]")}
+								>
+									{p.podeVip && (
+										<Menu.Item
+											onSelect={() => props.onVip(!p.vip)}
+											className={ITEM_MENU}
+										>
+											<Icone
+												icon={p.vip ? StarOffIcon : StarIcon}
+												className="text-text-sub-600"
+											/>
+											{p.vip
+												? `Tirar ${primeiroNome(p.pessoa)} dos VIPs`
+												: `Marcar ${primeiroNome(p.pessoa)} como VIP`}
+										</Menu.Item>
+									)}
 									<Menu.Item
-										onSelect={() => props.onVip(!p.vip)}
+										onSelect={() => props.onSilenciar(!p.silenciada)}
 										className={ITEM_MENU}
 									>
 										<Icone
-											icon={p.vip ? StarOffIcon : StarIcon}
+											icon={
+												p.silenciada
+													? Notification01Icon
+													: NotificationOff02Icon
+											}
 											className="text-text-sub-600"
 										/>
-										{p.vip
-											? `Tirar ${primeiroNome(p.pessoa)} dos VIPs`
-											: `Marcar ${primeiroNome(p.pessoa)} como VIP`}
+										{p.silenciada
+											? "Reativar esta conversa"
+											: p.fonte === "gmail"
+												? "Silenciar esta thread"
+												: p.fonte === "slack" && p.emGrupo
+													? "Silenciar este canal"
+													: "Silenciar esta conversa"}
 									</Menu.Item>
-								)}
-								<Menu.Item
-									onSelect={() => props.onSilenciar(!p.silenciada)}
-									className={ITEM_MENU}
-								>
-									<Icone
-										icon={
-											p.silenciada ? Notification01Icon : NotificationOff02Icon
-										}
-										className="text-text-sub-600"
-									/>
-									{p.silenciada
-										? "Reativar esta conversa"
-										: p.fonte === "gmail"
-											? "Silenciar esta thread"
-											: p.fonte === "slack" && p.emGrupo
-												? "Silenciar este canal"
-												: "Silenciar esta conversa"}
-								</Menu.Item>
-							</Menu.Content>
-						</Menu.Portal>
-					</Menu.Root>
+								</Menu.Content>
+							</Menu.Portal>
+						</Menu.Root>
+					)}
 				</div>
 			</div>
 
@@ -230,14 +237,16 @@ export function CartaoPendencia(props: CartaoProps) {
 						</span>
 					</div>
 				</div>
-				<blockquote className="m-0 flex gap-2.5 rounded-xl bg-bg-weak-50 px-3.5 py-3 text-paragraph-sm text-text-sub-600">
-					<Icone
-						icon={QuoteDownIcon}
-						size={18}
-						className="mt-px shrink-0 text-text-soft-400"
-					/>
-					<span className="min-w-0 break-words">{p.trecho}</span>
-				</blockquote>
+				{p.trecho && (
+					<blockquote className="m-0 flex gap-2.5 rounded-xl bg-bg-weak-50 px-3.5 py-3 text-paragraph-sm text-text-sub-600">
+						<Icone
+							icon={QuoteDownIcon}
+							size={18}
+							className="mt-px shrink-0 text-text-soft-400"
+						/>
+						<span className="min-w-0 break-words">{p.trecho}</span>
+					</blockquote>
+				)}
 				{p.falhaEnvio && (
 					<div
 						role="alert"
@@ -342,6 +351,8 @@ export function CartaoPendencia(props: CartaoProps) {
 					</fieldset>
 				</div>
 			)}
+
+			{props.milagre}
 
 			{/* No celular fica preso embaixo, ao alcance do polegar. */}
 			<div className="flex items-center gap-2 max-md:sticky max-md:-bottom-4 max-md:-mx-[15px] max-md:-mb-[15px] max-md:grid max-md:grid-cols-3 max-md:rounded-b-[19px] max-md:bg-bg-white-0 max-md:p-[15px] max-md:pt-3 max-md:shadow-[0_-1px_0_var(--color-stroke-soft-200)] max-md:[&>button]:h-11 max-md:[&>button]:px-1.5 max-md:[&_svg]:shrink-0 max-md:[&>button]:gap-2 max-md:[&>button]:px-2">

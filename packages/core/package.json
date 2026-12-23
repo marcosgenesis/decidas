@@ -10,6 +10,7 @@
 		"./central": "./src/central/index.ts",
 		"./central/drizzle": "./src/central/drizzle.ts",
 		"./central/estado-conector": "./src/central/estado-conector.ts",
+		"./central/milagre": "./src/central/milagre.ts",
 		"./central/rastro": "./src/central/rastro.ts",
 		"./central/vida": "./src/central/vida.ts",
 		"./telegram": "./src/telegram/index.ts",
@@ -17,6 +18,7 @@
 		"./bot": "./src/bot/index.ts",
 		"./gmail": "./src/gmail/index.ts",
 		"./slack": "./src/slack/index.ts",
+		"./milagre": "./src/milagre/index.ts",
 		"./segredos": "./src/segredos.ts",
 		"./slack/conta": "./src/slack/conta.ts"
 	},

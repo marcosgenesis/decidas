@@ -19,6 +19,22 @@ export function pendenciasDemo(agora: Date): RegistroPendencia[] {
 	const lista: RegistroPendencia[] = [
 		{
 			...base,
+			id: "demo-linear",
+			tipo: "pedido",
+			titulo: "Corrigir o total errado no carrinho",
+			trecho:
+				"Quando o cupom é removido, o total continua com o desconto. Acontece só no app.",
+			fonte: "linear",
+			conversaId: "demo-linear:APP-142",
+			mensagemId: "demo-linear:APP-142:1",
+			canal: "APP-142",
+			link: "https://linear.app",
+			pessoa: "Acme",
+			rascunhos: [],
+			criadaEm: ha(5),
+		},
+		{
+			...base,
 			id: "demo-suspeita",
 			status: "suspeita",
 			tipo: "pedido",

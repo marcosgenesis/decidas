@@ -1,4 +1,4 @@
-import { FONTES } from "@decidas/core";
+import { FONTES, temVariasContas } from "@decidas/core";
 import {
 	type ConectoresVM,
 	TIPOS_TOQUE,
@@ -187,12 +187,32 @@ export const agirConectores = createServerFn({ method: "POST" })
 		const t = receber(toque);
 		const repo = await abrirRepo();
 		if (data.tipo === "remover_conta" && dadosReais()) {
-			if (data.fonte !== "slack") throw new Error("Só workspaces do Slack");
-			if (!keychain) throw new Error(SO_NO_MAC);
-			const { removerEquipeSlack } = await keychain.slack();
-			removerEquipeSlack(data.contaId);
+			if (!temVariasContas(data.fonte)) throw new Error("Só workspaces");
+			// O login do Linear é do Milagre: não há token pra apagar.
+			if (data.fonte === "slack") {
+				if (!keychain) throw new Error(SO_NO_MAC);
+				const { removerEquipeSlack } = await keychain.slack();
+				removerEquipeSlack(data.contaId);
+			}
 		}
 		await repo.executarConector(data, t.recebidoEm, t);
+	});
+
+/** Quem fala com o Milagre é o worker, no Mac; daqui só sai o pedido. */
+export const agirMilagre = createServerFn({ method: "POST" })
+	.middleware([exigeLogin])
+	.validator(
+		z
+			.discriminatedUnion("tipo", [
+				z.object({ tipo: z.literal("ligar"), ligado: z.boolean() }),
+				z.object({ tipo: z.literal("ler_workspace"), id: contaId }),
+				z.object({ tipo: z.literal("abrir_chat"), pendenciaId: id }),
+			])
+			.and(comToque),
+	)
+	.handler(async ({ data: { toque, ...cmd } }) => {
+		const t = receber(toque);
+		await (await abrirRepo()).executarMilagre(cmd, t.recebidoEm, t);
 	});
 
 export const carregarHistorico = createServerFn({ method: "GET" })

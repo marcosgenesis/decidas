@@ -8,6 +8,7 @@ import {
 	CloudServerIcon,
 	CursorPointer02Icon,
 	DatabaseIcon,
+	KanbanIcon,
 	LaptopIcon,
 	Mail01Icon,
 	Robot01Icon,
@@ -33,6 +34,7 @@ const ICONE_FONTE: Record<TipoFonte, IconSvgElement> = {
 	telegram: TelegramIcon,
 	gmail: Mail01Icon,
 	slack: SlackIcon,
+	linear: KanbanIcon,
 };
 
 const BOLINHA: Record<PassoVM["estado"], string> = {

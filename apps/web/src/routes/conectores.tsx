@@ -1,19 +1,24 @@
 import type { TipoFonte } from "@decidas/core";
 import {
 	alvoDoConector,
+	alvoDoMilagre,
 	type ComandoConector,
+	type ComandoMilagre,
 	type ConectorVM,
 	type ContaConectorVM,
+	type MilagreVM,
 } from "@decidas/core/central";
 import { manifestSlack } from "@decidas/core/slack";
 import {
 	Add01Icon,
+	AiChat02Icon,
 	Alert02Icon,
 	ArrowDown01Icon,
 	Cancel01Icon,
 	Copy01Icon,
 	Delete02Icon,
 	InformationCircleIcon,
+	KanbanIcon,
 	Key01Icon,
 	LinkSquare02Icon,
 	Loading03Icon,
@@ -39,6 +44,7 @@ import {
 import { Trilho } from "#/components/central/trilho";
 import { Badge } from "#/components/ui/badge";
 import { Botao } from "#/components/ui/botao";
+import { Chave } from "#/components/ui/chave";
 import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
 import { haQuanto, nomeFonte } from "#/lib/formato";
@@ -47,6 +53,7 @@ import { novoToque } from "#/lib/toques";
 import { obterSessao } from "#/server/auth";
 import {
 	agirConectores,
+	agirMilagre,
 	carregarCentral,
 	carregarConectores,
 	conectarSlack,
@@ -73,17 +80,21 @@ export const Route = createFileRoute("/conectores")({
 const ATUALIZAR_RAPIDO_MS = 3_000;
 const ATUALIZAR_MS = 30_000;
 
-const LOGO: Record<TipoFonte | "bot", { icone: IconSvgElement; cor: string }> =
-	{
-		telegram: { icone: TelegramIcon, cor: "bg-telegram" },
-		gmail: { icone: Mail01Icon, cor: "bg-gmail" },
-		slack: { icone: SlackIcon, cor: "bg-slack" },
-		bot: { icone: Robot01Icon, cor: "bg-text-strong-950" },
-	};
+type Marca = TipoFonte | "bot" | "milagre";
+
+const LOGO: Record<Marca, { icone: IconSvgElement; cor: string }> = {
+	telegram: { icone: TelegramIcon, cor: "bg-telegram" },
+	gmail: { icone: Mail01Icon, cor: "bg-gmail" },
+	slack: { icone: SlackIcon, cor: "bg-slack" },
+	linear: { icone: KanbanIcon, cor: "bg-linear" },
+	bot: { icone: Robot01Icon, cor: "bg-text-strong-950" },
+	milagre: { icone: AiChat02Icon, cor: "bg-text-strong-950" },
+};
 const MODO: Record<TipoFonte, string> = {
 	telegram: "A cada 1 min",
 	gmail: "A cada 2 min",
 	slack: "Tempo real",
+	linear: "A cada 5 min",
 };
 /** Telegram e Gmail se conectam pelo Terminal (login interativo). */
 const LOGIN: Partial<Record<TipoFonte, string>> = {
@@ -138,11 +149,19 @@ function Conectores() {
 		return () => clearTimeout(t);
 	}, [aviso]);
 
-	const esperando = vm.conectores.some(
-		(c) =>
-			c.sincronizando ||
-			c.contas.some((x) => x.sincronizando || estadoConta(x) === "conectando"),
+	const linear = vm.conectores.find((c) => c.fonte === "linear");
+	const lidos = vm.conectores.filter(
+		(c) => c.fonte !== "linear" || vm.milagre.ligado,
 	);
+	const esperando =
+		vm.milagre.conferindo ||
+		lidos.some(
+			(c) =>
+				c.sincronizando ||
+				c.contas.some(
+					(x) => x.sincronizando || estadoConta(x) === "conectando",
+				),
+		);
 	useEffect(() => {
 		const t = setInterval(
 			() => void router.invalidate(),
@@ -161,6 +180,24 @@ function Conectores() {
 				agirConectores({ data: { ...cmd, toque } }),
 			);
 			if (a) avisar(a);
+			await router.invalidate();
+		} catch (e) {
+			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
+		} finally {
+			setOcupado(false);
+		}
+	}
+
+	async function noMilagre(
+		cmd: Exclude<ComandoMilagre, { tipo: "abrir_chat" }>,
+		a: Omit<Aviso, "id">,
+	) {
+		setOcupado(true);
+		try {
+			await tocar(novoToque(), alvoDoMilagre(cmd), (toque) =>
+				agirMilagre({ data: { ...cmd, toque } }),
+			);
+			avisar(a);
 			await router.invalidate();
 		} catch (e) {
 			avisar({ titulo: "Não deu certo", descricao: mensagemDe(e), erro: true });
@@ -198,12 +235,15 @@ function Conectores() {
 			},
 		);
 
-	const remover = (c: ContaConectorVM) =>
+	const remover = (fonte: "slack" | "linear", c: ContaConectorVM) =>
 		executar(
-			{ tipo: "remover_conta", fonte: "slack", contaId: c.id },
+			{ tipo: "remover_conta", fonte, contaId: c.id },
 			{
 				titulo: `${c.nome} removido`,
-				descricao: "Tokens apagados do Keychain. As Pendências continuam.",
+				descricao:
+					fonte === "slack"
+						? "Tokens apagados do Keychain. As Pendências continuam."
+						: "Parei de ler as issues dele. As Pendências continuam.",
 			},
 		);
 
@@ -260,52 +300,136 @@ function Conectores() {
 					</header>
 
 					<Secao titulo="Fontes">
-						{vm.conectores.map((c) =>
-							c.fonte === "slack" ? (
-								<LinhaSlack
-									key={c.fonte}
-									c={c}
-									aberto={slackAberto}
-									onAbrir={() => setSlackAberto((a) => !a)}
-								>
-									{c.contas.map((x) => (
-										<LinhaConta
-											key={x.id}
-											c={x}
-											agora={agora}
-											ocupado={ocupado}
-											noMac={vm.noMac}
-											onSincronizar={() => sincronizar("slack", x.nome, x.id)}
-											onPausar={(p) => pausar("slack", x.nome, p, x.id)}
-											onRemover={() => remover(x)}
-											onReconectar={() => setPainel(x)}
-										/>
-									))}
-									{vm.noMac && (
-										<div>
-											<Botao
-												variante="link"
-												tamanho="link"
-												className="ml-0.5 mt-1.5"
-												onClick={() => setPainel("novo")}
-											>
-												<Icone icon={Add01Icon} size={18} />
-												Adicionar workspace
-											</Botao>
+						{vm.conectores
+							.filter((c) => c.fonte !== "linear")
+							.map((c) =>
+								c.fonte === "slack" ? (
+									<LinhaSlack
+										key={c.fonte}
+										c={c}
+										aberto={slackAberto}
+										onAbrir={() => setSlackAberto((a) => !a)}
+									>
+										{c.contas.map((x) => (
+											<LinhaConta
+												key={x.id}
+												fonte="slack"
+												c={x}
+												agora={agora}
+												ocupado={ocupado}
+												noMac={vm.noMac}
+												onSincronizar={() => sincronizar("slack", x.nome, x.id)}
+												onPausar={(p) => pausar("slack", x.nome, p, x.id)}
+												onRemover={() => remover("slack", x)}
+												onReconectar={() => setPainel(x)}
+											/>
+										))}
+										{vm.noMac && (
+											<div>
+												<Botao
+													variante="link"
+													tamanho="link"
+													className="ml-0.5 mt-1.5"
+													onClick={() => setPainel("novo")}
+												>
+													<Icone icon={Add01Icon} size={18} />
+													Adicionar workspace
+												</Botao>
+											</div>
+										)}
+									</LinhaSlack>
+								) : (
+									<LinhaFonte
+										key={c.fonte}
+										c={c}
+										agora={agora}
+										ocupado={ocupado}
+										onSincronizar={() =>
+											sincronizar(c.fonte, nomeFonte(c.fonte))
+										}
+										onPausar={(p) => pausar(c.fonte, nomeFonte(c.fonte), p)}
+										onCopiarLogin={() => copiarLogin(c.fonte)}
+									/>
+								),
+							)}
+					</Secao>
+
+					<Secao titulo="Milagre">
+						<LinhaMilagre
+							m={vm.milagre}
+							ocupado={ocupado}
+							onMudar={(ligado) =>
+								noMilagre(
+									{ tipo: "ligar", ligado },
+									ligado
+										? {
+												titulo: "Milagre ligado",
+												descricao:
+													"Escolha embaixo o que ler do Linear. No Foco, cada Pendência ganhou “Abrir no Milagre”.",
+											}
+										: {
+												titulo: "Milagre desligado",
+												descricao:
+													"Parei de ler o Linear. As Pendências que já existem continuam.",
+											},
+								)
+							}
+						/>
+						{vm.milagre.ligado && (
+							<div className="flex animate-entrar flex-col pb-3 pl-[68px] pr-4 pt-3 max-md:px-2">
+								{linear?.contas.map((x) => (
+									<LinhaConta
+										key={x.id}
+										fonte="linear"
+										c={x}
+										agora={agora}
+										ocupado={ocupado}
+										noMac={vm.noMac}
+										onSincronizar={() => sincronizar("linear", x.nome, x.id)}
+										onPausar={(p) => pausar("linear", x.nome, p, x.id)}
+										onRemover={() => remover("linear", x)}
+									/>
+								))}
+								{vm.milagre.disponiveis.map((w) => (
+									<div
+										key={w.id}
+										className="flex items-center gap-2.5 rounded-10 px-2.5 py-2 [&+&]:mt-0.5"
+									>
+										<Logo de="linear" pequeno />
+										<div className="flex min-w-0 flex-1 flex-col">
+											<span className="truncate text-label-sm">{w.nome}</span>
+											<span className="truncate text-paragraph-xs text-text-sub-600">
+												No Milagre, mas o Decidas não lê
+											</span>
 										</div>
-									)}
-								</LinhaSlack>
-							) : (
-								<LinhaFonte
-									key={c.fonte}
-									c={c}
-									agora={agora}
-									ocupado={ocupado}
-									onSincronizar={() => sincronizar(c.fonte, nomeFonte(c.fonte))}
-									onPausar={(p) => pausar(c.fonte, nomeFonte(c.fonte), p)}
-									onCopiarLogin={() => copiarLogin(c.fonte)}
-								/>
-							),
+										<Botao
+											variante="contorno"
+											tamanho="xs"
+											disabled={ocupado}
+											aria-label={`Ler issues de ${w.nome}`}
+											onClick={() =>
+												noMilagre(
+													{ tipo: "ler_workspace", id: w.id },
+													{
+														titulo: `Lendo ${w.nome}`,
+														descricao:
+															"As issues suas que ainda não começaram vão pro Foco.",
+													},
+												)
+											}
+										>
+											Ler issues
+										</Botao>
+									</div>
+								))}
+								{!linear?.contas.length && !vm.milagre.disponiveis.length && (
+									<span className="px-2.5 py-2 text-paragraph-xs text-text-sub-600">
+										{vm.milagre.conferindo
+											? "Procurando seus workspaces do Linear…"
+											: "Nenhum workspace do Linear encontrado."}
+									</span>
+								)}
+							</div>
 						)}
 					</Secao>
 
@@ -409,7 +533,7 @@ function Linha({ children }: { children: React.ReactNode }) {
 	);
 }
 
-function Logo({ de, pequeno }: { de: TipoFonte | "bot"; pequeno?: boolean }) {
+function Logo({ de, pequeno }: { de: Marca; pequeno?: boolean }) {
 	const { icone, cor } = LOGO[de];
 	return (
 		<span
@@ -726,7 +850,50 @@ function LinhaSlack({
 	);
 }
 
+function LinhaMilagre({
+	m,
+	ocupado,
+	onMudar,
+}: {
+	m: MilagreVM;
+	ocupado: boolean;
+	onMudar: (ligado: boolean) => void;
+}) {
+	return (
+		<Linha>
+			<Logo de="milagre" />
+			<div className="flex min-w-0 flex-1 flex-col gap-1">
+				<div className="flex flex-wrap items-center gap-2">
+					<span id="usar-milagre" className="text-label-md">
+						Usar o Milagre
+					</span>
+					{m.ligado && (
+						<StatusBadge
+							estado={m.erro ? "erro" : m.conferindo ? "conectando" : "ok"}
+						/>
+					)}
+				</div>
+				{m.ligado && m.erro ? (
+					<span className="text-paragraph-xs text-error-dark">{m.erro}.</span>
+				) : (
+					<span className="text-paragraph-xs text-text-sub-600">
+						Lê suas issues do Linear e abre Chats a partir das Pendências. Só
+						funciona com o Milagre aberto no Mac.
+					</span>
+				)}
+			</div>
+			<Chave
+				aria-labelledby="usar-milagre"
+				ligada={m.ligado}
+				disabled={ocupado}
+				onMudar={onMudar}
+			/>
+		</Linha>
+	);
+}
+
 function LinhaConta({
+	fonte,
 	c,
 	agora,
 	ocupado,
@@ -736,6 +903,7 @@ function LinhaConta({
 	onRemover,
 	onReconectar,
 }: {
+	fonte: "slack" | "linear";
 	c: ContaConectorVM;
 	agora: Date;
 	ocupado: boolean;
@@ -744,9 +912,11 @@ function LinhaConta({
 	onSincronizar: () => void;
 	onPausar: (pausado: boolean) => void;
 	onRemover: () => void;
-	onReconectar: () => void;
+	/** O login do Linear é do Milagre: aqui não há o que reconectar. */
+	onReconectar?: () => void;
 }) {
 	const estado = estadoConta(c);
+	const podeRemover = noMac || fonte === "linear";
 	const [confirmar, setConfirmar] = useState(false);
 	return (
 		<div
@@ -755,7 +925,7 @@ function LinhaConta({
 				estado === "erro" ? "bg-error-lighter" : "hover:bg-bg-weak-50",
 			)}
 		>
-			<Logo de="slack" pequeno />
+			<Logo de={fonte} pequeno />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<span className="flex items-center gap-2">
 					<span className="truncate text-label-sm">{c.nome}</span>
@@ -770,7 +940,7 @@ function LinhaConta({
 					<span className="truncate text-paragraph-xs text-text-sub-600">
 						{[
 							c.detalhe && `${c.detalhe}.slack.com`,
-							estado === "ok" && c.sincronizadaEm
+							fonte === "slack" && estado === "ok" && c.sincronizadaEm
 								? `em tempo real, conferido ${haQuanto(c.sincronizadaEm, agora)}`
 								: textoSync(estado, c.sincronizadaEm, agora),
 						]
@@ -783,7 +953,8 @@ function LinhaConta({
 				{c.pendencias7d} em 7 dias
 			</span>
 			<div className="flex min-w-[68px] shrink-0 items-center justify-end gap-1 max-md:min-w-0">
-				{estado === "erro" && !noMac ? null : estado === "erro" ? (
+				{estado === "erro" && onReconectar && !noMac ? null : estado ===
+						"erro" && onReconectar ? (
 					<Botao
 						tamanho="xs"
 						className="bg-error-base hover:bg-error-dark"
@@ -799,7 +970,7 @@ function LinhaConta({
 						onClick={onSincronizar}
 					/>
 				)}
-				{(noMac || estado !== "erro") && (
+				{(podeRemover || estado !== "erro") && (
 					<Menu.Root
 						modal={false}
 						onOpenChange={(a) => !a && setConfirmar(false)}
@@ -823,12 +994,14 @@ function LinhaConta({
 								{estado !== "erro" && (
 									<ItemPausar pausado={c.pausada} onPausar={onPausar} />
 								)}
-								{noMac && (
+								{podeRemover && (
 									<>
-										<Menu.Item onSelect={onReconectar} className={ITEM_MENU}>
-											<Icone icon={Key01Icon} size={18} />
-											Trocar tokens
-										</Menu.Item>
+										{onReconectar && (
+											<Menu.Item onSelect={onReconectar} className={ITEM_MENU}>
+												<Icone icon={Key01Icon} size={18} />
+												Trocar tokens
+											</Menu.Item>
+										)}
 										<Menu.Item
 											onSelect={(e) => {
 												// 1º clique pede confirmação; o 2º remove.

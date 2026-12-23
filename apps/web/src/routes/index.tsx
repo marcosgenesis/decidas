@@ -2,6 +2,7 @@ import {
 	ATRASO_ENVIO_MS,
 	alvoDaPreferencia,
 	alvoDoComando,
+	alvoDoMilagre,
 	type CentralVM,
 	type Comando,
 	type PendenciaVM,
@@ -21,6 +22,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { CartaoPendencia } from "#/components/central/cartao-pendencia";
+import { LinhaMilagre } from "#/components/central/linha-milagre";
 import {
 	type Aviso,
 	duracaoDe,
@@ -36,7 +38,13 @@ import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
 import { sairDaConta, tocar } from "#/lib/registro-de-toques";
 import { novoToque } from "#/lib/toques";
 import { obterSessao } from "#/server/auth";
-import { agir, carregarCentral, desfazer, preferir } from "#/server/central";
+import {
+	agir,
+	agirMilagre,
+	carregarCentral,
+	desfazer,
+	preferir,
+} from "#/server/central";
 
 export const Route = createFileRoute("/")({
 	beforeLoad: async () => {
@@ -52,6 +60,8 @@ export const Route = createFileRoute("/")({
 const DURACAO_RESPOSTA_MS = ATRASO_ENVIO_MS - 1_000;
 /** Clique duplo não pode resolver também a próxima, que você nem viu. */
 const INTERVALO_MINIMO_MS = 250;
+/** Enquanto o Mac abre um Chat, a tela confere nesse ritmo. */
+const ESPERA_CHAT_MS = 2_500;
 
 const filaOtimista = criarFilaOtimista(() => carregarCentral());
 
@@ -75,6 +85,7 @@ function Foco() {
 	const [edicao, setEdicao] = useState<Record<string, string>>({});
 	const [menuAberto, setMenuAberto] = useState(false);
 	const [ocupado, setOcupado] = useState(false);
+	const [pedindoChat, setPedindoChat] = useState<string | null>(null);
 	const [aviso, setAviso] = useState<Aviso | null>(null);
 	const seqAviso = useRef(0);
 	const ultimaAcao = useRef(0);
@@ -127,7 +138,7 @@ function Foco() {
 		salvo.catch((e) =>
 			avisar({
 				titulo: `Não salvou: ${p.titulo}`,
-				descricao: `${mensagemDe(e)} Ela voltou pra fila.`,
+				descricao: `${comPonto(mensagemDe(e))} Ela voltou pra fila.`,
 				erro: true,
 			}),
 		);
@@ -217,6 +228,34 @@ function Foco() {
 		}
 	}
 
+	const esperandoChat = fila.some((p) => p.chat?.status === "abrindo");
+	useEffect(() => {
+		if (!esperandoChat) return;
+		const t = setInterval(() => void filaOtimista.atualizar(), ESPERA_CHAT_MS);
+		return () => clearInterval(t);
+	}, [esperandoChat]);
+
+	/** O Chat abre no Mac; a Pendência continua na fila. */
+	async function abrirChat(p: PendenciaVM) {
+		if (pedindoChat || p.chat?.status === "abrindo") return;
+		setPedindoChat(p.id);
+		const cmd = { tipo: "abrir_chat", pendenciaId: p.id } as const;
+		try {
+			await tocar(novoToque(p, central.agora), alvoDoMilagre(cmd), (toque) =>
+				agirMilagre({ data: { ...cmd, toque } }),
+			);
+			await filaOtimista.atualizar();
+		} catch (e) {
+			avisar({
+				titulo: "O Chat não abriu",
+				descricao: mensagemDe(e),
+				erro: true,
+			});
+		} finally {
+			setPedindoChat(null);
+		}
+	}
+
 	// Se o envio falhou, o que você tinha confirmado volta pronto pra reenviar.
 	const naoSaiu = (p: PendenciaVM) =>
 		escolha[p.id] === undefined ? p.falhaEnvio?.texto : undefined;
@@ -256,7 +295,10 @@ function Foco() {
 		feito: () =>
 			executar(atual, { tipo: "feito", pendenciaId: atual.id }, "resolvida", {
 				titulo: "Marcada como feita",
-				descricao: atual.titulo,
+				descricao:
+					atual.fonte === "linear"
+						? `${atual.canal} continua como está no Linear.`
+						: atual.titulo,
 			}),
 		descartar: () =>
 			executar(
@@ -268,6 +310,7 @@ function Foco() {
 					descricao: "Não era Pendência. Isso ajuda a calibrar a detecção.",
 				},
 			),
+		chat: () => central.milagre && void abrirChat(atual),
 		escolher: (i: number) => {
 			setEscolha((s) => ({ ...s, [atual.id]: i }));
 			setEdicao(({ [atual.id]: _, ...resto }) => resto);
@@ -297,6 +340,7 @@ function Foco() {
 			else if (k === "a") setMenuAberto(true);
 			else if (k === "f") acoes.feito();
 			else if (k === "d") acoes.descartar();
+			else if (k === "m") acoes.chat();
 			else return;
 			e.preventDefault();
 		};
@@ -368,6 +412,16 @@ function Foco() {
 								opcoesAdiamento={central.opcoesAdiamento}
 								menuAberto={menuAberto}
 								ocupado={ocupado}
+								milagre={
+									central.milagre && (
+										<LinhaMilagre
+											chat={atual.chat}
+											pedindo={pedindoChat === atual.id}
+											ocupado={ocupado || pedindoChat !== null}
+											onAbrir={acoes.chat}
+										/>
+									)
+								}
 								onMenu={setMenuAberto}
 								onEscolher={acoes.escolher}
 								onEditar={(t) => setEdicao((s) => ({ ...s, [atual.id]: t }))}
@@ -500,6 +554,8 @@ function AlertaSuspeita({
 		</div>
 	);
 }
+
+const comPonto = (t: string) => (/[.!?…]$/.test(t) ? t : `${t}.`);
 
 function mensagemDe(e: unknown): string {
 	return e instanceof Error ? e.message : "Erro inesperado";

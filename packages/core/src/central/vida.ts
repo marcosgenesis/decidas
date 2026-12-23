@@ -176,6 +176,26 @@ export async function suspeitar(
 	return true;
 }
 
+/**
+ * A Fonte diz que acabou (a issue saiu de "a fazer"). É fato, não palpite como
+ * na Resolução Suspeita, então fecha sem perguntar. Se você já resolveu, nada
+ * muda e devolve false.
+ */
+export async function fecharPelaFonte(
+	tx: Tx,
+	pendenciaId: string,
+	agora: Date,
+): Promise<boolean> {
+	const p = await travar(tx, pendenciaId);
+	if (p.status === "feita" || p.status === "descartada") return false;
+	const versao = p.versao + 1;
+	await mudar(tx, p.id, { status: "feita", versao, resolvidaEm: agora });
+	await tx
+		.insert(evento)
+		.values({ pendenciaId: p.id, tipo: "fechada_na_fonte", dados: { versao } });
+	return true;
+}
+
 export interface Envio {
 	acaoId: string;
 	fonte: TipoFonte;

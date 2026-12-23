@@ -219,6 +219,7 @@ it("Fonte de conta única: outra conta substitui a anterior", async () => {
 		["telegram", false, null],
 		["gmail", true, "b@x"],
 		["slack", true, null],
+		["linear", false, null],
 	]);
 	expect(vm.conectores[2]?.contas[0]?.nome).toBe("Acme");
 });

@@ -14,6 +14,13 @@ export interface FalhaEnvioVM {
 	texto: string;
 }
 
+/** Chat do Milagre aberto (ou pedido) a partir da Pendência. */
+export interface ChatVM {
+	status: "abrindo" | "aberto" | "falhou";
+	link: string | null;
+	erro: string | null;
+}
+
 export interface PendenciaVM {
 	id: string;
 	tipo: TipoPendencia;
@@ -44,6 +51,7 @@ export interface PendenciaVM {
 	emGrupo: boolean;
 	/** A conversa de origem está silenciada (novas mensagens não viram Pendência). */
 	silenciada: boolean;
+	chat: ChatVM | null;
 }
 
 export interface FonteVM {
@@ -62,6 +70,8 @@ export interface CentralVM {
 	/** Resolvidas desde a meia-noite — alimenta o "3 de 8". */
 	resolvidasHoje: number;
 	fontes: FonteVM[];
+	/** "Usar o Milagre" está ligado: dá pra abrir Chats. */
+	milagre: boolean;
 	proximoResumo: string;
 	opcoesAdiamento: { rotulo: string; ate: string }[];
 	/** Instante em que a Central foi montada; a UI formata datas relativas a ele. */

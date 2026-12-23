@@ -3,6 +3,7 @@ import type {
 	RepoCentral,
 	RepoConectores,
 	RepoHistorico,
+	RepoMilagre,
 	RepoPessoas,
 } from "@decidas/core/central";
 import type { NomeSegredo } from "@decidas/core/segredos";
@@ -12,7 +13,11 @@ import type { NomeSegredo } from "@decidas/core/segredos";
  * arquivo por plataforma-nuvem.server.ts (ver vite.config.ts).
  */
 
-export type Repo = RepoCentral & RepoPessoas & RepoConectores & RepoHistorico;
+export type Repo = RepoCentral &
+	RepoPessoas &
+	RepoConectores &
+	RepoHistorico &
+	RepoMilagre;
 
 export const origem: OrigemToque = "mac";
 

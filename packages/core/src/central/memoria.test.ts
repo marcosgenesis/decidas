@@ -18,6 +18,7 @@ describe("RepoMemoria", () => {
 			"demo-churn", // cobrada
 			"demo-kickoff",
 			"demo-churrasco",
+			"demo-linear",
 			"demo-pr",
 		]);
 		expect(c.suspeitas.map((p) => p.id)).toEqual(["demo-suspeita"]);

@@ -3,6 +3,7 @@ export * from "./demo.ts";
 export * from "./historico.ts";
 export * from "./historico-demo.ts";
 export * from "./memoria.ts";
+export * from "./milagre-tipos.ts";
 export * from "./pessoas.ts";
 export * from "./tipos.ts";
 export * from "./toque.ts";

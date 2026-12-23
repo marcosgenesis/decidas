@@ -21,6 +21,7 @@ const NOME_FONTE: Record<TipoFonte, string> = {
 	telegram: "Telegram",
 	gmail: "Gmail",
 	slack: "Slack",
+	linear: "Linear",
 };
 
 export const nomeFonte = (f: TipoFonte) => NOME_FONTE[f];

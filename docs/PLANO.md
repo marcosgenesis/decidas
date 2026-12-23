@@ -112,7 +112,12 @@ Rascunhos de resposta usam como exemplo de estilo as últimas mensagens enviadas
 - [x] Resposta no mesmo thread (ou na DM), como você. Cartão mostra o workspace e abre a mensagem no Slack.
 - [x] Tela Conectores (variante A · Lista): estado de cada Fonte e workspace, Pendências em 7 dias, Sincronizar agora, Pausar/Retomar, Remover e Trocar tokens do workspace, teste do Bot. A Central só pede; o worker obedece. O estado tem uma linha por conta na tabela `conector`, e só `central/estado-conector.ts` mexe nela.
 - [x] Nada se perde com o Mac dormindo, o worker parado ou o banco fora do ar: o ponto de leitura (`lido_ate`) só avança junto com as mensagens gravadas. No Slack, o tempo real é conferido por uma leitura a cada 30 min e a cada reconexão. Depois de mais de 1 h sem ler, o que você já respondeu por fora é ignorado, como na Varredura Inicial. Token ou login expirado: o Bot avisa uma vez.
-- Linear, Jira e Obsidian ficaram de fora por decisão do usuário (21/12/2026).
+- Jira e Obsidian ficaram de fora por decisão do usuário (21/12/2026).
+
+### Fase 8 — Milagre (opcional)
+- [x] "Usar o Milagre" em Conectores, desligado por padrão, pela CLI que vem no app (ADR 0008).
+- [x] Linear como Fonte: issue sua que ninguém começou vira Pendência e fecha quando sai de "a fazer". Vários workspaces, lidos a cada 5 min, sem guardar token.
+- [x] "Abrir no Milagre" em cada Pendência: o worker abre um Chat com o contexto e a Central mostra o link.
 
 ## Riscos abertos
 - Limites da assinatura podem não aguentar o volume → medir na Fase 0; plano B é triar só DMs.

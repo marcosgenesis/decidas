@@ -38,6 +38,7 @@ const pend = (o: Partial<PendenciaVM> = {}): PendenciaVM => ({
 	podeVip: true,
 	emGrupo: false,
 	silenciada: false,
+	chat: null,
 	...o,
 });
 
@@ -47,6 +48,7 @@ const vm = (fila: PendenciaVM[], suspeitas: PendenciaVM[] = []): CentralVM => ({
 	adiadas: 0,
 	resolvidasHoje: 0,
 	fontes: [],
+	milagre: false,
 	proximoResumo: seg(13).toISOString(),
 	opcoesAdiamento: [],
 	agora: seg(13).toISOString(),

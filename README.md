@@ -1,6 +1,6 @@
 # Decidas
 
-Uma central pessoal que lê suas mensagens no Telegram, Gmail e Slack, separa o que espera uma ação sua e mostra **uma coisa por vez**, com respostas prontas.
+Uma central pessoal que lê suas mensagens no Telegram, Gmail e Slack (e suas issues do Linear), separa o que espera uma ação sua e mostra **uma coisa por vez**, com respostas prontas.
 
 Feito por alguém com TDAH que perdia pedidos espalhados em vários canais.
 
@@ -84,6 +84,8 @@ pnpm desinstalar
 ```
 
 O Slack se conecta pela própria Central, em **Conectores › Adicionar workspace**.
+
+Pra ler o Linear e abrir um agente a partir de uma pendência, conecte o Linear no [Milagre](https://milagre.dev) e ligue **Conectores › Usar o Milagre**. O app precisa estar aberto no Mac.
 
 ### 5. Abrir do celular (opcional)
 
