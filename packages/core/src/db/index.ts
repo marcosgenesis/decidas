@@ -9,13 +9,18 @@ export * as tabelas from "./schema.ts";
 /** Conexão servidor-a-servidor com o Postgres do Supabase (ignora RLS). */
 export function criarDb(url = process.env.DATABASE_URL) {
 	if (!url) throw new Error("DATABASE_URL não configurada (veja .env.example)");
-	const cliente = clienteResistente(() =>
-		postgres(url, {
-			prepare: false,
-			max: 5,
-			connect_timeout: 10,
-			ssl: "require",
-		}),
+	const cliente = clienteResistente(
+		() =>
+			postgres(url, {
+				prepare: false,
+				max: 5,
+				connect_timeout: 10,
+				// Reabrir custa mais de 1 s; o padrão recicla cada conexão a cada
+				// 30–60 min. Conexão morta é trocada pelo clienteResistente.
+				max_lifetime: null,
+				ssl: "require",
+			}),
+		{ aquecido: true },
 	);
 	return drizzle(cliente, { schema });
 }

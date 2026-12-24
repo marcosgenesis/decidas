@@ -13,7 +13,7 @@ import {
 	CheckmarkCircle02Icon,
 	HelpCircleIcon,
 } from "@hugeicons/core-free-icons";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import {
 	useEffect,
 	useMemo,
@@ -36,8 +36,8 @@ import { Progresso } from "#/components/ui/progresso";
 import { criarFilaOtimista, maisNova, projetar } from "#/lib/fila-otimista";
 import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
 import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { exigirSessao } from "#/lib/sessao";
 import { novoToque } from "#/lib/toques";
-import { obterSessao } from "#/server/auth";
 import {
 	agir,
 	agirMilagre,
@@ -47,11 +47,7 @@ import {
 } from "#/server/central";
 
 export const Route = createFileRoute("/")({
-	beforeLoad: async () => {
-		const usuario = await obterSessao();
-		if (!usuario) throw redirect({ to: "/entrar" });
-		return { usuario };
-	},
+	beforeLoad: exigirSessao,
 	loader: () => carregarCentral(),
 	component: Foco,
 });

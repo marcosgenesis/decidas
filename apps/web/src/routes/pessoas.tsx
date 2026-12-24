@@ -16,7 +16,7 @@ import {
 	StarIcon,
 	StarOffIcon,
 } from "@hugeicons/core-free-icons";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	type Aviso,
@@ -31,8 +31,8 @@ import { cn } from "#/lib/cn";
 import { COR_FONTE } from "#/lib/fonte";
 import { haQuanto, nomeFonte } from "#/lib/formato";
 import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { exigirSessao } from "#/lib/sessao";
 import { novoToque } from "#/lib/toques";
-import { obterSessao } from "#/server/auth";
 import {
 	agirPessoas,
 	carregarCentral,
@@ -40,11 +40,7 @@ import {
 } from "#/server/central";
 
 export const Route = createFileRoute("/pessoas")({
-	beforeLoad: async () => {
-		const usuario = await obterSessao();
-		if (!usuario) throw redirect({ to: "/entrar" });
-		return { usuario };
-	},
+	beforeLoad: exigirSessao,
 	loader: async () => {
 		const [central, pessoas] = await Promise.all([
 			carregarCentral(),
@@ -162,7 +158,6 @@ function Pessoas() {
 	return (
 		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
-				pagina="pessoas"
 				naFila={central.fila.length}
 				adiadas={central.adiadas}
 				fontes={central.fontes}

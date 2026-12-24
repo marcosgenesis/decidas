@@ -150,6 +150,7 @@
 
 	--animate-entrar: entrar 240ms var(--ease-out-strong) both;
 	--animate-surgir: surgir 180ms var(--ease-out-strong) both;
+	--animate-carregando: carregando 1.1s 150ms ease-in-out infinite backwards;
 
 	@keyframes entrar {
 		from {
@@ -159,6 +160,14 @@
 		to {
 			opacity: 1;
 			transform: none;
+		}
+	}
+	@keyframes carregando {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(300%);
 		}
 	}
 	@keyframes surgir {

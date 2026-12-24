@@ -1,5 +1,6 @@
 import { sair } from "#/server/auth";
 import { relatarToques } from "#/server/central";
+import { esquecerSessao } from "./sessao";
 import { criarRegistroDeToques } from "./toques";
 
 const CHAVE = "decidas.toques";
@@ -24,5 +25,6 @@ export function relatarAoVoltar(): () => void {
 /** Sai da conta sem deixar no aparelho o que você escreveu. */
 export async function sairDaConta(): Promise<void> {
 	await sair();
+	esquecerSessao();
 	localStorage.removeItem(CHAVE);
 }

@@ -1,6 +1,8 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { Carregando } from "#/components/central/carregando";
 import { relatarAoVoltar } from "#/lib/registro-de-toques";
+import { aquecerSessao } from "#/lib/sessao";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -34,12 +36,14 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
 	useEffect(relatarAoVoltar, []);
+	useEffect(aquecerSessao, []);
 	return (
 		<html lang="pt-BR">
 			<head>
 				<HeadContent />
 			</head>
 			<body>
+				<Carregando />
 				{children}
 				<Scripts />
 			</body>
