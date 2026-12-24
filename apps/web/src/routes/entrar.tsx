@@ -53,22 +53,24 @@ function Entrar() {
 					</p>
 				</div>
 				{mensagem && (
-					<div className="flex w-full items-start gap-2 rounded-lg bg-error-lighter px-3 py-2 text-left">
+					<div
+						role="alert"
+						className="flex w-full items-start gap-2 rounded-lg bg-error-lighter p-3 text-left"
+					>
 						<Icone
 							icon={Alert02Icon}
 							size={16}
 							className="mt-0.5 shrink-0 text-error-base"
 						/>
-						<span className="text-paragraph-sm">{mensagem}</span>
+						<span className="text-paragraph-sm text-error-base">
+							{mensagem}
+						</span>
 					</div>
 				)}
-				<Botao
-					variante="contorno"
-					className="w-full"
-					onClick={entrar}
-					disabled={indo}
-				>
-					<LogoGoogle />
+				<Botao className="w-full gap-2" onClick={entrar} disabled={indo}>
+					<span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-static-white">
+						<LogoGoogle />
+					</span>
 					{indo ? "Abrindo o Google…" : "Entrar com Google"}
 				</Botao>
 			</div>
@@ -78,7 +80,7 @@ function Entrar() {
 
 function LogoGoogle() {
 	return (
-		<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
 			<title>Google</title>
 			<path
 				fill="#4285F4"
