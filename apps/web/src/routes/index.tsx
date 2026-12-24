@@ -527,8 +527,8 @@ function AlertaSuspeita({
 	onNao: () => void;
 }) {
 	return (
-		<div className="flex animate-surgir items-start gap-3 rounded-xl bg-information-lighter px-3.5 pb-4 pt-3.5 max-md:flex-wrap max-md:[&>button]:h-10 max-md:[&>button]:flex-1">
-			<Icone icon={HelpCircleIcon} className="shrink-0 text-information-base" />
+		<div className="flex animate-surgir items-start gap-3 rounded-xl bg-secondary-lighter px-3.5 pb-4 pt-3.5 max-md:flex-wrap max-md:[&>button]:h-10 max-md:[&>button]:flex-1">
+			<Icone icon={HelpCircleIcon} className="shrink-0 text-text-strong-950" />
 			<div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-[calc(100%-2.5rem)]">
 				<span className="text-label-sm">Isso resolveu?</span>
 				<span className="text-paragraph-sm text-text-sub-600">
@@ -548,7 +548,12 @@ function AlertaSuspeita({
 			>
 				Ainda não
 			</Botao>
-			<Botao tamanho="xs" onClick={onSim} disabled={ocupado}>
+			<Botao
+				variante="secundario"
+				tamanho="xs"
+				onClick={onSim}
+				disabled={ocupado}
+			>
 				Sim, resolveu
 			</Botao>
 		</div>

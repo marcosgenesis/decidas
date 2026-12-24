@@ -27,7 +27,6 @@ const config = {
 						"regular-md",
 						"button-primary-focus",
 						"button-important-focus",
-						"fancy-buttons-primary",
 					],
 				},
 			],

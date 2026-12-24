@@ -20,7 +20,7 @@ export function Progresso({
 			aria-valuemax={100}
 		>
 			<div
-				className="h-full rounded-full bg-information-base transition-[width] duration-300 ease-out"
+				className="h-full rounded-full bg-primary-base transition-[width] duration-300 ease-out"
 				style={{ width: `${pct}%` }}
 			/>
 		</div>

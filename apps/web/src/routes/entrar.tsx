@@ -42,7 +42,7 @@ function Entrar() {
 	return (
 		<main className="flex h-dvh items-center justify-center px-6">
 			<div className="flex w-full max-w-[360px] animate-entrar flex-col items-center gap-6 rounded-20 bg-bg-white-0 p-8 text-center shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200">
-				<Marca className="size-12 rounded-xl [&>svg]:size-6" />
+				<Marca className="size-12" />
 				<div className="flex flex-col gap-1">
 					<h1 className="m-0 text-title-h5">Decidas</h1>
 					<p className="m-0 text-paragraph-sm text-text-sub-600">

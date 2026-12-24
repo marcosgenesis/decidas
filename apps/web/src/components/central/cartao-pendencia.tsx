@@ -146,7 +146,7 @@ export function CartaoPendencia(props: CartaoProps) {
 							href={p.link}
 							target="_blank"
 							rel="noreferrer"
-							className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-base outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
+							className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-darker outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
 						>
 							<span>
 								Abrir<span className="max-md:sr-only"> no {fonte}</span>

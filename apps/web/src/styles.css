@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Tokens do AlignUI (alignui-nextjs-typescript-starter, MIT), modo claro.
+ * Tokens do AlignUI (alignui-nextjs-typescript-starter, MIT), modo claro,
+ * com as cores da marca do Decidas.
  * Nomes iguais aos do AlignUI para que componentes copiados de lá funcionem.
  */
 @theme {
@@ -10,12 +11,40 @@
 	--color-static-white: #ffffff;
 	--color-static-black: #000000;
 
-	--color-primary-base: #335cff;
-	--color-primary-darker: #2547d0;
-	--color-primary-dark: #1f3bad;
-	--color-primary-alpha-10: #476cff1a;
-	--color-primary-alpha-16: #476cff29;
-	--color-primary-alpha-24: #476cff3d;
+	/* Escalas da marca. A laranja é a primária e a verde-limão, a secundária. */
+	--color-orange-50: #fff0eb;
+	--color-orange-100: #ffe1d4;
+	--color-orange-200: #ffbfaa;
+	--color-orange-300: #ff9876;
+	--color-orange-400: #ff6942;
+	--color-orange-500: #f42902;
+	--color-orange-600: #d42a09;
+	--color-orange-700: #a72d09;
+	--color-orange-800: #852608;
+	--color-orange-900: #641e05;
+	--color-orange-950: #3b1005;
+	--color-lime-50: #f7fbe8;
+	--color-lime-100: #f2f8d6;
+	--color-lime-200: #edfbae;
+	--color-lime-300: #e3ff83;
+	--color-lime-400: #d5ff4d;
+	--color-lime-500: #c5fa00;
+	--color-lime-600: #a8d600;
+	--color-lime-700: #7ea000;
+	--color-lime-800: #526e01;
+	--color-lime-900: #364701;
+	--color-lime-950: #212d00;
+
+	--color-primary-base: var(--color-orange-500);
+	--color-primary-darker: var(--color-orange-600);
+	--color-primary-dark: var(--color-orange-800);
+	--color-primary-alpha-10: #f429021a;
+	--color-primary-alpha-16: #f4290229;
+	--color-primary-alpha-24: #f429023d;
+	--color-secondary-base: var(--color-lime-500);
+	--color-secondary-darker: var(--color-lime-600);
+	--color-secondary-dark: var(--color-lime-900);
+	--color-secondary-lighter: var(--color-lime-100);
 
 	--color-bg-white-0: #ffffff;
 	--color-bg-weak-50: #f7f7f7;
@@ -35,7 +64,8 @@
 	--color-stroke-strong-950: #171717;
 
 	--color-error-dark: #681219;
-	--color-error-base: #fb3748;
+	/* Mais escuro que o do AlignUI, pra não se confundir com o laranja. */
+	--color-error-base: #ad1f2b;
 	--color-error-light: #ffc0c5;
 	--color-error-lighter: #ffebec;
 	--color-warning-dark: #71330a;
@@ -113,9 +143,8 @@
 	--shadow-regular-xs: 0 1px 2px 0 #0a0d1408;
 	--shadow-regular-sm: 0 2px 4px #1b1c1d0a;
 	--shadow-regular-md: 0 16px 32px -12px #0e121b1a;
-	--shadow-button-primary-focus: 0 0 0 2px #ffffff, 0 0 0 4px #476cff1a;
+	--shadow-button-primary-focus: 0 0 0 2px #ffffff, 0 0 0 4px #f429021a;
 	--shadow-button-important-focus: 0 0 0 2px #ffffff, 0 0 0 4px #a3a3a329;
-	--shadow-fancy-buttons-primary: 0 1px 2px 0 #0e121b3d, 0 0 0 1px #335cff;
 
 	--ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 

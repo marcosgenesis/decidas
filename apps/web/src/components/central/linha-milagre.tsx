@@ -68,7 +68,7 @@ export function LinhaMilagre({
 			{link && (
 				<a
 					href={link}
-					className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-base outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
+					className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-label-sm text-primary-darker outline-none transition-colors hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus"
 				>
 					Ver Chat
 					<Icone icon={ArrowUpRight01Icon} size={18} />

@@ -8,7 +8,6 @@ import {
 	Settings02Icon,
 	StarIcon,
 	Target02Icon,
-	TickDouble02Icon,
 	WorkHistoryIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -120,14 +119,18 @@ function Aba({
 
 export function Marca({ className }: { className?: string }) {
 	return (
-		<span
-			className={cn(
-				"flex size-8 shrink-0 items-center justify-center rounded-10 bg-primary-base text-static-white shadow-fancy-buttons-primary",
-				className,
-			)}
+		<svg
+			viewBox="0 0 100 100"
+			role="img"
+			aria-label="Decidas"
+			className={cn("size-8 shrink-0", className)}
 		>
-			<Icone icon={TickDouble02Icon} size={18} />
-		</span>
+			<path
+				fill="#0B0B0B"
+				fillRule="evenodd"
+				d="M44 22.8H65.5V18.2C65.5 12.5 70.2 8 76.3 8C82.4 8 87 12.5 87 18.2V64.6C87 82 77.3 92 60 92H44C25 92 13.5 80.3 13.5 61.5V54.8C13.5 35.7 25.2 22.8 44 22.8Z M47.7 39.8H56.4C66.4 39.8 71.4 46.1 71.4 56.5S66.4 73.3 56.4 73.3H47.7C37.7 73.3 32.5 67 32.5 56.5S37.7 39.8 47.7 39.8Z"
+			/>
+		</svg>
 	);
 }
 

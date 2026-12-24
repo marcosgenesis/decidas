@@ -12,6 +12,8 @@ export const botao = tv({
 		variante: {
 			primario:
 				"bg-primary-base text-static-white hover:bg-primary-darker focus-visible:shadow-button-primary-focus",
+			secundario:
+				"bg-secondary-base text-text-strong-950 hover:bg-secondary-darker focus-visible:shadow-button-important-focus",
 			contorno: [
 				"bg-bg-white-0 text-text-sub-600 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200",
 				"hover:bg-bg-weak-50 hover:text-text-strong-950 hover:shadow-none hover:ring-transparent",
@@ -22,7 +24,7 @@ export const botao = tv({
 				"focus-visible:bg-bg-white-0 focus-visible:text-text-strong-950 focus-visible:shadow-button-important-focus",
 				"focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-stroke-strong-950",
 			],
-			link: "bg-transparent text-primary-base hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus",
+			link: "bg-transparent text-primary-darker hover:bg-primary-alpha-10 focus-visible:shadow-button-primary-focus",
 		},
 		tamanho: {
 			md: "h-10 gap-3 rounded-10 px-3.5",

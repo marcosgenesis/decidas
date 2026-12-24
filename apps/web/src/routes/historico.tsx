@@ -96,7 +96,7 @@ const APARENCIA: Record<
 			icone: HourglassIcon,
 			fundo: "bg-information-lighter",
 			cor: "text-information-base",
-			letra: "text-primary-darker",
+			letra: "text-information-dark",
 		},
 		desfeita: {
 			icone: Undo02Icon,
@@ -321,7 +321,7 @@ function ItemAcao({ a, ativo }: { a: AcaoHistoricoVM; ativo: boolean }) {
 			aria-current={ativo ? "true" : undefined}
 			className={cn(
 				"flex gap-3 rounded-xl px-3 py-2.5 outline-none transition-colors duration-150 focus-visible:shadow-button-important-focus",
-				ativo ? "md:bg-information-lighter" : "hover:bg-bg-weak-50",
+				ativo ? "md:bg-secondary-lighter" : "hover:bg-bg-weak-50",
 			)}
 		>
 			<span
