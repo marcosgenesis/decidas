@@ -1,6 +1,6 @@
 # Central publicada na Cloudflare; leitura e envio continuam no Mac
 
-A Central roda também em https://decidas.app (Cloudflare Workers), para abrir do celular ou com o Mac fechado. O worker continua no Mac (ADR 0001): ele usa a assinatura do Claude e as sessões guardadas no Keychain. Os dois lados se falam só pelo Supabase, então com o Mac dormindo dá pra ver e resolver Pendências, mas nada novo chega e as Respostas só saem quando ele acorda.
+A Central roda também em https://decidas.app/inicio (Cloudflare Workers), para abrir do celular ou com o Mac fechado. O worker continua no Mac (ADR 0001): ele usa a assinatura do Claude e as sessões guardadas no Keychain. Os dois lados se falam só pelo Supabase, então com o Mac dormindo dá pra ver e resolver Pendências, mas nada novo chega e as Respostas só saem quando ele acorda.
 
 Alternativa descartada: túnel da Cloudflare até o Mac. Não tiraria nenhum segredo da máquina, mas o site cairia junto com ela.
 

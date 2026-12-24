@@ -20,11 +20,11 @@ import { nomeFonte } from "#/lib/formato";
 import { Icone } from "../ui/icone";
 import { Mascote } from "./mascote";
 
-type Rota = "/" | "/pessoas" | "/conectores" | "/historico";
+type Rota = "/inicio" | "/pessoas" | "/conectores" | "/historico";
 type Pagina = "foco" | "pessoas" | "conectores" | "historico";
 
 const PAGINA: Record<Rota, Pagina> = {
-	"/": "foco",
+	"/inicio": "foco",
 	"/pessoas": "pessoas",
 	"/conectores": "conectores",
 	"/historico": "historico",
@@ -201,7 +201,7 @@ export function Trilho({
 				<Aba
 					icone={Target02Icon}
 					rotulo="Foco"
-					para="/"
+					para="/inicio"
 					ativo={pagina === "foco"}
 					contagem={naFila}
 				/>
@@ -231,7 +231,7 @@ export function Trilho({
 					<Item
 						icone={Target02Icon}
 						rotulo="Foco"
-						para="/"
+						para="/inicio"
 						ativo={pagina === "foco"}
 						contagem={naFila}
 					/>

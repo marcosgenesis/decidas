@@ -36,7 +36,7 @@ pnpm install
 pnpm dev:web
 ```
 
-Abra http://localhost:3000.
+Abra http://localhost:3000/inicio. Na raiz fica a página de apresentação.
 
 ## Instalar
 

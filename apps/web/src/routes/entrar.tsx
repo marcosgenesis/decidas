@@ -16,7 +16,7 @@ const ERROS: Record<string, string> = {
 export const Route = createFileRoute("/entrar")({
 	validateSearch: z.object({ erro: z.string().optional() }),
 	beforeLoad: async () => {
-		if (await obterSessao()) throw redirect({ to: "/" });
+		if (await obterSessao()) throw redirect({ to: "/inicio" });
 	},
 	component: Entrar,
 });

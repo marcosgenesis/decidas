@@ -468,7 +468,7 @@ function Conectores() {
 						/>
 						{vm.noMac
 							? "Tokens e sessões ficam só no Keychain deste Mac. Remover um workspace apaga os tokens dele; as Pendências que já existem continuam."
-							: "Tokens e sessões ficam só no seu Mac. Pra conectar, reconectar ou remover uma conta, abra a Central nele: http://localhost:3000."}
+							: "Tokens e sessões ficam só no seu Mac. Pra conectar, reconectar ou remover uma conta, abra a Central nele: http://localhost:3000/inicio."}
 					</p>
 					{!central.demonstracao && (
 						<Botao
