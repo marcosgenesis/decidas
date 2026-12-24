@@ -17,12 +17,7 @@ import {
 	Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
-import {
-	createFileRoute,
-	Link,
-	redirect,
-	useRouter,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
@@ -37,7 +32,7 @@ import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
 import { horaCurta, horaPerto, nomeFonte, rotuloDia } from "#/lib/formato";
 import { sairDaConta } from "#/lib/registro-de-toques";
-import { obterSessao } from "#/server/auth";
+import { exigirSessao } from "#/lib/sessao";
 import { carregarCentral, carregarHistorico } from "#/server/central";
 
 export const Route = createFileRoute("/historico")({
@@ -45,11 +40,7 @@ export const Route = createFileRoute("/historico")({
 		/** Ação aberta. No celular, sem ela aparece só a lista. */
 		acao: z.string().optional().catch(undefined),
 	}),
-	beforeLoad: async () => {
-		const usuario = await obterSessao();
-		if (!usuario) throw redirect({ to: "/entrar" });
-		return { usuario };
-	},
+	beforeLoad: exigirSessao,
 	loader: async () => {
 		const [central, historico] = await Promise.all([
 			carregarCentral(),
@@ -184,7 +175,6 @@ function Historico() {
 	return (
 		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
-				pagina="historico"
 				naFila={central.fila.length}
 				adiadas={central.adiadas}
 				fontes={central.fontes}

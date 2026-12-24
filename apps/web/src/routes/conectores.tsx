@@ -34,7 +34,7 @@ import {
 import type { IconSvgElement } from "@hugeicons/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	type Aviso,
@@ -49,8 +49,8 @@ import { Icone } from "#/components/ui/icone";
 import { cn } from "#/lib/cn";
 import { haQuanto, nomeFonte } from "#/lib/formato";
 import { sairDaConta, tocar } from "#/lib/registro-de-toques";
+import { exigirSessao } from "#/lib/sessao";
 import { novoToque } from "#/lib/toques";
-import { obterSessao } from "#/server/auth";
 import {
 	agirConectores,
 	agirMilagre,
@@ -61,11 +61,7 @@ import {
 } from "#/server/central";
 
 export const Route = createFileRoute("/conectores")({
-	beforeLoad: async () => {
-		const usuario = await obterSessao();
-		if (!usuario) throw redirect({ to: "/entrar" });
-		return { usuario };
-	},
+	beforeLoad: exigirSessao,
 	loader: async () => {
 		const [central, conectores] = await Promise.all([
 			carregarCentral(),
@@ -284,7 +280,6 @@ function Conectores() {
 	return (
 		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
-				pagina="conectores"
 				naFila={central.fila.length}
 				adiadas={central.adiadas}
 				fontes={central.fontes}

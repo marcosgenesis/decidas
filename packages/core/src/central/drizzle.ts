@@ -221,34 +221,42 @@ export class RepoDrizzle
 				),
 			);
 
+		// Depois das Pendências, o resto sai de uma vez: cada ida ao banco custa.
 		const cobradas = linhas.filter((l) => l.p.cobrancas > 0).map((l) => l.p.id);
-		const ultimas = new Map<string, { trecho: string; em: Date }>();
-		if (cobradas.length > 0) {
-			const evs = await this.db
-				.select()
-				.from(evento)
-				.where(
-					and(
-						eq(evento.tipo, "cobranca"),
-						inArray(evento.pendenciaId, cobradas),
-					),
-				)
-				.orderBy(desc(evento.criadoEm));
-			for (const e of evs) {
-				if (e.pendenciaId && !ultimas.has(e.pendenciaId)) {
-					ultimas.set(e.pendenciaId, {
-						trecho: String(e.dados?.trecho ?? ""),
-						em: e.criadoEm,
-					});
-				}
-			}
-		}
-
 		// Só vale a falha se ela for a última ação da Pendência (fora as desfeitas).
 		const abertas = linhas
 			.filter((l) => l.p.status === "aberta")
 			.map((l) => l.p.id);
-		const [contas, milagre, chats] = await Promise.all([
+		const [evs, acoes, contas, milagre, chats] = await Promise.all([
+			cobradas.length > 0
+				? this.db
+						.select()
+						.from(evento)
+						.where(
+							and(
+								eq(evento.tipo, "cobranca"),
+								inArray(evento.pendenciaId, cobradas),
+							),
+						)
+						.orderBy(desc(evento.criadoEm))
+				: [],
+			abertas.length > 0
+				? this.db
+						.select({
+							pendenciaId: acao.pendenciaId,
+							status: acao.status,
+							erro: acao.erro,
+							texto: acao.texto,
+						})
+						.from(acao)
+						.where(
+							and(
+								inArray(acao.pendenciaId, abertas),
+								ne(acao.status, "desfeita"),
+							),
+						)
+						.orderBy(desc(acao.criadoEm), desc(acao.versao))
+				: [],
 			listarContas(this.db),
 			lerMilagre(this.db),
 			chatsDas(
@@ -256,31 +264,28 @@ export class RepoDrizzle
 				linhas.filter((l) => !l.p.resolvidaEm).map((l) => l.p.id),
 			),
 		]);
-		const falhas = new Map<string, FalhaEnvioVM>();
-		if (abertas.length > 0) {
-			const acoes = await this.db
-				.select({
-					pendenciaId: acao.pendenciaId,
-					status: acao.status,
-					erro: acao.erro,
-					texto: acao.texto,
-				})
-				.from(acao)
-				.where(
-					and(inArray(acao.pendenciaId, abertas), ne(acao.status, "desfeita")),
-				)
-				.orderBy(desc(acao.criadoEm), desc(acao.versao));
-			const vistas = new Set<string>();
-			for (const a of acoes) {
-				if (vistas.has(a.pendenciaId)) continue;
-				vistas.add(a.pendenciaId);
-				if (a.status === "falhou" || a.status === "incerta")
-					falhas.set(a.pendenciaId, {
-						motivo: a.erro ?? "erro desconhecido",
-						incerta: a.status === "incerta",
-						texto: a.texto ?? "",
-					});
+
+		const ultimas = new Map<string, { trecho: string; em: Date }>();
+		for (const e of evs) {
+			if (e.pendenciaId && !ultimas.has(e.pendenciaId)) {
+				ultimas.set(e.pendenciaId, {
+					trecho: String(e.dados?.trecho ?? ""),
+					em: e.criadoEm,
+				});
 			}
+		}
+
+		const falhas = new Map<string, FalhaEnvioVM>();
+		const vistas = new Set<string>();
+		for (const a of acoes) {
+			if (vistas.has(a.pendenciaId)) continue;
+			vistas.add(a.pendenciaId);
+			if (a.status === "falhou" || a.status === "incerta")
+				falhas.set(a.pendenciaId, {
+					motivo: a.erro ?? "erro desconhecido",
+					incerta: a.status === "incerta",
+					texto: a.texto ?? "",
+				});
 		}
 
 		const registros: RegistroPendencia[] = linhas.map(

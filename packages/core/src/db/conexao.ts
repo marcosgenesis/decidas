@@ -61,16 +61,33 @@ export function sempreComPrepare<T extends Sql>(sql: T): T {
 	});
 }
 
+/**
+ * Abre já todas as conexões do cliente. Cada conexão nova com o Supabase leva
+ * mais de 1 s (TLS + login, longe daqui); sem isto, esse tempo cai no primeiro
+ * clique depois de iniciar ou de o Mac acordar.
+ */
+function aquecer(sql: Sql) {
+	const n = Number(sql.options.max) || 1;
+	for (let i = 0; i < n; i++) sql.unsafe("select 1").catch(() => {});
+}
+
 export function clienteResistente(
 	criar: () => Sql,
-	{ agora = Date.now, esperas = ESPERAS_MS } = {},
+	{
+		agora = Date.now,
+		esperas = ESPERAS_MS,
+		/** Abrir as conexões antes de precisar delas (ver aquecer). */
+		aquecido = false,
+	} = {},
 ): Sql {
 	let atual = criar();
+	if (aquecido) aquecer(atual);
 	let ultimoTique = agora();
 
 	function trocar(usado: Sql) {
 		if (usado !== atual) return; // outra consulta já trocou
 		atual = criar();
+		if (aquecido) aquecer(atual);
 		// O drizzle ajusta os conversores de tipo no cliente que recebeu.
 		Object.assign(atual.options.parsers, usado.options.parsers);
 		Object.assign(atual.options.serializers, usado.options.serializers);

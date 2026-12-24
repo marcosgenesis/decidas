@@ -11,14 +11,49 @@ import {
 	WorkHistoryIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import type { AvatarState } from "open-bot-avatar";
+import { createContext, useContext, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "#/lib/cn";
 import { nomeFonte } from "#/lib/formato";
 import { Icone } from "../ui/icone";
 import { Mascote } from "./mascote";
 
 type Rota = "/" | "/pessoas" | "/conectores" | "/historico";
+type Pagina = "foco" | "pessoas" | "conectores" | "historico";
+
+const PAGINA: Record<Rota, Pagina> = {
+	"/": "foco",
+	"/pessoas": "pessoas",
+	"/conectores": "conectores",
+	"/historico": "historico",
+};
+
+/**
+ * O item acende no clique, não quando a próxima tela chega. Precisa ser na
+ * hora do clique (flushSync): na primeira visita a uma tela o router troca de
+ * página dentro de uma transição do React, e a tela antiga, com este menu,
+ * fica congelada até a nova carregar.
+ */
+const Clicar = createContext<(r: Rota) => void>(() => {});
+
+function useAoClicar(para: Rota | undefined) {
+	const clicar = useContext(Clicar);
+	return (e: React.MouseEvent) => {
+		// Cmd/Ctrl/Shift-clique abre outra aba: esta não sai do lugar.
+		if (
+			!para ||
+			e.button !== 0 ||
+			e.metaKey ||
+			e.ctrlKey ||
+			e.shiftKey ||
+			e.altKey
+		)
+			return;
+		flushSync(() => clicar(para));
+	};
+}
 
 function Item({
 	icone,
@@ -61,8 +96,9 @@ function Item({
 			{children}
 		</>
 	);
+	const aoClicar = useAoClicar(para);
 	return para ? (
-		<Link to={para} {...props}>
+		<Link to={para} onClick={aoClicar} {...props}>
 			{conteudo}
 		</Link>
 	) : (
@@ -89,9 +125,11 @@ function Aba({
 	/** Cor do ponto de estado das Fontes. */
 	ponto?: string;
 }) {
+	const aoClicar = useAoClicar(para);
 	return (
 		<Link
 			to={para}
+			onClick={aoClicar}
 			aria-current={ativo ? "page" : undefined}
 			className={cn(
 				"flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-subheading-2xs outline-none focus-visible:bg-bg-weak-50",
@@ -124,16 +162,22 @@ export function Trilho({
 	adiadas,
 	fontes,
 	onSair,
-	pagina = "foco",
 	estadoMascote,
 }: {
-	pagina?: "foco" | "pessoas" | "conectores" | "historico";
 	estadoMascote?: AvatarState;
 	naFila: number;
 	adiadas: number;
 	fontes: FonteVM[];
 	onSair?: () => void;
 }) {
+	const router = useRouter();
+	const caminho = useRouterState({ select: (s) => s.location.pathname });
+	const [clicado, setClicado] = useState<Rota | null>(null);
+	useEffect(
+		() => router.subscribe("onResolved", () => setClicado(null)),
+		[router],
+	);
+	const pagina = PAGINA[clicado ?? (caminho as Rota)] ?? "foco";
 	const comErro = fontes.filter((f) => f.erro || !f.ativo);
 	const sync =
 		fontes.length === 0
@@ -148,7 +192,7 @@ export function Trilho({
 				? "bg-warning-base"
 				: "bg-success-base";
 	return (
-		<>
+		<Clicar value={setClicado}>
 			<nav
 				aria-label="Navegação"
 				className="flex shrink-0 bg-bg-white-0 pb-[env(safe-area-inset-bottom)] shadow-[inset_0_1px_0_var(--color-stroke-soft-200)] md:hidden"
@@ -227,6 +271,6 @@ export function Trilho({
 					)}
 				</div>
 			</aside>
-		</>
+		</Clicar>
 	);
 }

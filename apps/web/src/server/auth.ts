@@ -26,12 +26,15 @@ export const usuarioAtual = createServerOnlyFn(
 		if (!authConfigurada()) {
 			return dadosReais() ? null : { email: "demo", nome: "Demonstração" };
 		}
-		const { data } = await supabaseServidor().auth.getUser();
-		const u = data.user;
-		if (!u || !emailPermitido(u.email)) return null;
+		// getClaims confere a assinatura do token aqui mesmo (chave ES256 do
+		// projeto, em cache), sem ir ao Supabase a cada pedido como o getUser.
+		// Sessão revogada no Supabase só cai quando o token vence (até 1 h).
+		const { data } = await supabaseServidor().auth.getClaims();
+		const c = data?.claims;
+		if (!c || !emailPermitido(c.email)) return null;
 		return {
-			email: u.email ?? "",
-			nome: (u.user_metadata?.full_name as string | undefined) ?? null,
+			email: c.email ?? "",
+			nome: (c.user_metadata?.full_name as string | undefined) ?? null,
 		};
 	},
 );
