@@ -97,7 +97,7 @@ export interface CartaoProps {
 	onSilenciar: (ativo: boolean) => void;
 	/** null: "Usar o Milagre" está desligado. */
 	milagre: React.ReactNode;
-	/** Na página /sobre o cartão é só um exemplo, não o título da página. */
+	/** Na página de apresentação o cartão é só um exemplo, não o título da página. */
 	nivelTitulo?: "h1" | "h3";
 }
 

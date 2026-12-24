@@ -22,7 +22,7 @@ export const Route = createFileRoute("/auth/callback")({
 					await sb.auth.signOut();
 					return voltar(url.origin, "/entrar?erro=nao-autorizado");
 				}
-				return voltar(url.origin, "/");
+				return voltar(url.origin, "/inicio");
 			},
 		},
 	},
