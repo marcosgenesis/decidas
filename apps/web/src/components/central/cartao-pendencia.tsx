@@ -97,6 +97,8 @@ export interface CartaoProps {
 	onSilenciar: (ativo: boolean) => void;
 	/** null: "Usar o Milagre" está desligado. */
 	milagre: React.ReactNode;
+	/** Na página /sobre o cartão é só um exemplo, não o título da página. */
+	nivelTitulo?: "h1" | "h3";
 }
 
 const ITEM_MENU =
@@ -109,6 +111,7 @@ export function CartaoPendencia(props: CartaoProps) {
 	const tipo = TIPO[p.tipo];
 	const prazo = p.prazo ? rotuloPrazo(p.prazo, agora) : null;
 	const fonte = nomeFonte(p.fonte);
+	const Titulo = props.nivelTitulo ?? "h1";
 
 	return (
 		<section
@@ -216,9 +219,12 @@ export function CartaoPendencia(props: CartaoProps) {
 			</div>
 
 			<div className="flex flex-col gap-4">
-				<h1 id={`titulo-${p.id}`} className="m-0 text-title-h5 text-balance">
+				<Titulo
+					id={`titulo-${p.id}`}
+					className="m-0 text-title-h5 text-balance"
+				>
 					{p.titulo}
-				</h1>
+				</Titulo>
 				<div className="flex items-center gap-3">
 					<Avatar nome={p.pessoa} />
 					<div className="flex min-w-0 flex-col">

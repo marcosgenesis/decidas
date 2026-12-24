@@ -36,7 +36,7 @@ import { Progresso } from "#/components/ui/progresso";
 import { criarFilaOtimista, maisNova, projetar } from "#/lib/fila-otimista";
 import { nomeFonte, primeiroNome, quandoResumo } from "#/lib/formato";
 import { sairDaConta, tocar } from "#/lib/registro-de-toques";
-import { exigirSessao } from "#/lib/sessao";
+import { exigirSessaoOuApresentar } from "#/lib/sessao";
 import { novoToque } from "#/lib/toques";
 import {
 	agir,
@@ -47,7 +47,7 @@ import {
 } from "#/server/central";
 
 export const Route = createFileRoute("/")({
-	beforeLoad: exigirSessao,
+	beforeLoad: exigirSessaoOuApresentar,
 	loader: () => carregarCentral(),
 	component: Foco,
 });

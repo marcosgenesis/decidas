@@ -14,18 +14,25 @@ const VALIDADE_MS = 5 * 60_000;
 
 let confirmada: { usuario: Usuario; em: number } | null = null;
 
-export async function exigirSessao(): Promise<{ usuario: Usuario }> {
+async function sessaoOu(
+	semLogin: "/entrar" | "/sobre",
+): Promise<{ usuario: Usuario }> {
 	const noNavegador = typeof window !== "undefined";
 	if (noNavegador && confirmada && Date.now() - confirmada.em < VALIDADE_MS)
 		return { usuario: confirmada.usuario };
 	const usuario = await obterSessao();
 	if (!usuario) {
 		confirmada = null;
-		throw redirect({ to: "/entrar" });
+		throw redirect({ to: semLogin });
 	}
 	if (noNavegador) confirmada = { usuario, em: Date.now() };
 	return { usuario };
 }
+
+export const exigirSessao = () => sessaoOu("/entrar");
+
+/** Na raiz, quem chega de fora conhece o Decidas antes; o login está no topo de lá. */
+export const exigirSessaoOuApresentar = () => sessaoOu("/sobre");
 
 /** Ao sair, a próxima tela confere no servidor. */
 export function esquecerSessao(): void {
