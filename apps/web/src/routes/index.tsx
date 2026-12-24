@@ -353,6 +353,17 @@ function Foco() {
 	return (
 		<div className="flex h-dvh max-md:flex-col-reverse">
 			<Trilho
+				estadoMascote={
+					aviso?.erro
+						? "blocked"
+						: pedindoChat
+							? "thinking"
+							: ocupado
+								? "working"
+								: aviso
+									? "done"
+									: "idle"
+				}
 				naFila={fila.length}
 				adiadas={adiadas}
 				fontes={central.fontes}

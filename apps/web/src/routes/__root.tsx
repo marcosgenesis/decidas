@@ -15,6 +15,7 @@ export const Route = createRootRoute({
 			{ title: "Decidas" },
 		],
 		links: [
+			{ rel: "icon", type: "image/svg+xml", href: "/decidas-avatar.svg" },
 			{ rel: "preconnect", href: "https://fonts.googleapis.com" },
 			{
 				rel: "preconnect",

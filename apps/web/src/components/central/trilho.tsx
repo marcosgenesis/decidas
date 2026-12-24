@@ -12,9 +12,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
+import type { AvatarState } from "open-bot-avatar";
 import { cn } from "#/lib/cn";
 import { nomeFonte } from "#/lib/formato";
 import { Icone } from "../ui/icone";
+import { Mascote } from "./mascote";
 
 type Rota = "/" | "/pessoas" | "/conectores" | "/historico";
 
@@ -117,31 +119,16 @@ function Aba({
 	);
 }
 
-export function Marca({ className }: { className?: string }) {
-	return (
-		<svg
-			viewBox="0 0 100 100"
-			role="img"
-			aria-label="Decidas"
-			className={cn("size-8 shrink-0", className)}
-		>
-			<path
-				fill="#0B0B0B"
-				fillRule="evenodd"
-				d="M44 22.8H65.5V18.2C65.5 12.5 70.2 8 76.3 8C82.4 8 87 12.5 87 18.2V64.6C87 82 77.3 92 60 92H44C25 92 13.5 80.3 13.5 61.5V54.8C13.5 35.7 25.2 22.8 44 22.8Z M47.7 39.8H56.4C66.4 39.8 71.4 46.1 71.4 56.5S66.4 73.3 56.4 73.3H47.7C37.7 73.3 32.5 67 32.5 56.5S37.7 39.8 47.7 39.8Z"
-			/>
-		</svg>
-	);
-}
-
 export function Trilho({
 	naFila,
 	adiadas,
 	fontes,
 	onSair,
 	pagina = "foco",
+	estadoMascote,
 }: {
 	pagina?: "foco" | "pessoas" | "conectores" | "historico";
+	estadoMascote?: AvatarState;
 	naFila: number;
 	adiadas: number;
 	fontes: FonteVM[];
@@ -166,6 +153,7 @@ export function Trilho({
 				aria-label="Navegação"
 				className="flex shrink-0 bg-bg-white-0 pb-[env(safe-area-inset-bottom)] shadow-[inset_0_1px_0_var(--color-stroke-soft-200)] md:hidden"
 			>
+				<Mascote estado={estadoMascote} className="ml-2 self-center" />
 				<Aba
 					icone={Target02Icon}
 					rotulo="Foco"
@@ -194,7 +182,7 @@ export function Trilho({
 				/>
 			</nav>
 			<aside className="flex w-[72px] shrink-0 flex-col items-center gap-6 bg-bg-white-0 py-5 shadow-[inset_-1px_0_0_var(--color-stroke-soft-200)] max-md:hidden">
-				<Marca />
+				<Mascote estado={estadoMascote} />
 				<nav className="flex flex-col gap-2" aria-label="Navegação">
 					<Item
 						icone={Target02Icon}

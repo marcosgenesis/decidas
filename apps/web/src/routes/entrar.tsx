@@ -2,7 +2,7 @@ import { Alert02Icon } from "@hugeicons/core-free-icons";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { Marca } from "#/components/central/trilho";
+import { Mascote } from "#/components/central/mascote";
 import { Botao } from "#/components/ui/botao";
 import { Icone } from "#/components/ui/icone";
 import { entrarComGoogle, obterSessao } from "#/server/auth";
@@ -42,7 +42,10 @@ function Entrar() {
 	return (
 		<main className="flex h-dvh items-center justify-center px-6">
 			<div className="flex w-full max-w-[360px] animate-entrar flex-col items-center gap-6 rounded-20 bg-bg-white-0 p-8 text-center shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200">
-				<Marca className="size-12" />
+				<Mascote
+					className="size-16"
+					estado={indo ? "working" : mensagem ? "blocked" : "idle"}
+				/>
 				<div className="flex flex-col gap-1">
 					<h1 className="m-0 text-title-h5">Decidas</h1>
 					<p className="m-0 text-paragraph-sm text-text-sub-600">
