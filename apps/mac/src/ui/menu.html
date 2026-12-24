@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+		/>
+		<title>Decidas</title>
+		<link rel="stylesheet" href="estilo.css" />
+		<link rel="stylesheet" href="menu.css" />
+	</head>
+	<body>
+		<section class="pop" data-screen-label="Menu na barra">
+			<div class="row topo">
+				<span id="mascote"></span>
+				<div class="col g">
+					<span class="m" id="titulo"></span>
+					<span class="sub xs" id="detalhe"></span>
+				</div>
+				<span class="ponto" id="ponto" role="img"></span>
+			</div>
+			<button class="b pri principal" id="principal" type="button"></button>
+			<hr />
+			<button class="it" id="pausa" type="button"></button>
+			<button class="it" id="boot" type="button" role="switch" aria-checked="false"></button>
+			<button class="it" id="ler" type="button"></button>
+			<hr />
+			<div class="row sub xs conta">
+				<span class="col g" id="conta"></span>
+				<span id="versao"></span>
+			</div>
+			<button class="it" id="sair" type="button"></button>
+		</section>
+		<script src="menu.js"></script>
+	</body>
+</html>

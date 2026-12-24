@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+		/>
+		<title>Ligar este Mac</title>
+		<link rel="stylesheet" href="estilo.css" />
+		<link rel="stylesheet" href="janela.css" />
+	</head>
+	<body>
+		<div class="arrasto"></div>
+		<main data-screen-label="Ligar este Mac">
+			<span id="mascote"></span>
+			<div class="col gap6">
+				<h1 id="titulo">Posso ler deste Mac?</h1>
+				<p class="sub" id="texto">
+					Confirme no navegador que ele é seu. Os logins das Fontes ficam guardados aqui, no Keychain.
+				</p>
+			</div>
+			<span class="sub" id="linha-codigo">Código deste Mac: <span class="mono" id="codigo">…</span></span>
+			<p class="aviso xs" id="aviso" hidden></p>
+			<button class="b pri cheio" id="continuar" type="button" disabled></button>
+			<button class="it" id="boot" type="button" role="switch" aria-checked="false">
+				<span class="g">Abrir junto com o Mac</span><span class="sw"></span>
+			</button>
+		</main>
+		<script src="ligar.js"></script>
+	</body>
+</html>

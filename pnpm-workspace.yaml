@@ -6,6 +6,9 @@ allowBuilds:
   lightningcss: true
   "@napi-rs/keyring": true
   workerd: true
+  # O binário do Electron só baixa no build do app (pnpm --filter @decidas/mac preparar),
+  # pra CI e quem não mexe no Mac não baixarem ~100 MB.
+  electron: false
   # Aceleradores opcionais do ws (GramJS); não precisam compilar.
   bufferutil: false
   utf-8-validate: false

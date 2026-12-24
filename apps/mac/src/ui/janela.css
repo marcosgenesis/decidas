@@ -1,0 +1,58 @@
+/* Janelas com barra de título transparente (só os semáforos do macOS). */
+html,
+body {
+	background: #fff;
+	height: 100%;
+	overflow: hidden;
+}
+.arrasto {
+	height: 40px;
+	-webkit-app-region: drag;
+}
+main {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 20px;
+	padding: 0 40px 32px;
+}
+main button,
+main a {
+	-webkit-app-region: no-drag;
+}
+.cheio {
+	width: 100%;
+}
+.passos {
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	width: 100%;
+}
+.passos li {
+	display: flex;
+	gap: 10px;
+}
+.passos .n {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--weak);
+	box-shadow: inset 0 0 0 1px var(--line);
+	display: grid;
+	place-items: center;
+	font-size: 12px;
+	font-weight: 500;
+}
+.aviso {
+	color: var(--sub);
+}
+.it {
+	justify-content: space-between;
+}
