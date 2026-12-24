@@ -202,3 +202,14 @@ body {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* Na cena 3D do Open Bot, a face branca fica entre o corpo (15) e os olhos (16,5). */
+.mascote [data-view]::before {
+	content: "";
+	position: absolute;
+	inset: 39.8% 28.6% 26.7% 32.5%;
+	background: #fdfdff;
+	border-radius: 45%;
+	transform: translateZ(15.75cqw);
+	backface-visibility: hidden;
+}

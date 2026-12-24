@@ -25,6 +25,7 @@
 		"@tanstack/react-router": "1.171.0",
 		"@tanstack/react-start": "1.170.1",
 		"nitro": "3.0.260610-beta",
+		"open-bot-avatar": "0.5.2",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
 		"tailwind-merge": "^3.7.3",

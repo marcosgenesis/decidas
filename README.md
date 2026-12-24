@@ -1,4 +1,4 @@
-# Decidas
+# <img src="apps/web/public/decidas-avatar.svg" alt="" width="40" align="absmiddle"> Decidas
 
 Uma central pessoal que lê suas mensagens no Telegram, Gmail e Slack (e suas issues do Linear), separa o que espera uma ação sua e mostra **uma coisa por vez**, com respostas prontas.
 
