@@ -17,9 +17,12 @@ import { pegarTrava } from "@decidas/core/trava";
  *   FALSO_REGISTRO     arquivo onde anota o que recebeu (uma linha por evento)
  *   FALSO_SAIDA        sai na hora com este código (ex.: 78)
  *   FALSO_CAI_APOS_MS  cai (código 1) depois deste tempo
- *   FALSO_MUDO         "1": nunca responde ping (worker travado)
+ *   FALSO_MUDO         "1": avisa que subiu e depois nunca responde ping
+ *                      (worker travado); "tudo": nem avisa que subiu
  *   FALSO_SAIDA_MS     ao receber SIGTERM, demora este tempo pra sair
  *   FALSO_TEIMOSO      "1": ignora SIGTERM
+ *   FALSO_ATRASO_MS    demora este tempo pra ficar pronto (Node lento pra subir);
+ *                      até lá não responde nada
  *   FALSO_PROBLEMA     "fonte:motivo" reportado como problema
  *   FALSO_LER_MS       quanto dura o "Ler agora" (padrão 1500)
  */
@@ -57,12 +60,13 @@ const enviar = (m: DoWorker) => {
 };
 
 registrar(`subiu pausado=${estado.pausado}`);
+let pronto = false;
 process.on("message", (m) => {
 	if (!ehDoApp(m)) return;
 	if (m.tipo !== "ping") registrar(m.tipo);
 	switch (m.tipo) {
 		case "ping":
-			if (env.FALSO_MUDO !== "1")
+			if (pronto && env.FALSO_MUDO !== "1")
 				enviar({ tipo: "pong", id: m.id, estado: { ...estado } });
 			return;
 		case "pausar":
@@ -112,4 +116,11 @@ if (env.FALSO_CAI_APOS_MS)
 
 // Mantém vivo; o worker de verdade tem os laços de leitura.
 setInterval(() => {}, 60_000);
-if (env.FALSO_MUDO !== "1") enviar({ tipo: "pronto", estado: { ...estado } });
+setTimeout(
+	() => {
+		pronto = true;
+		if (env.FALSO_MUDO !== "tudo")
+			enviar({ tipo: "pronto", estado: { ...estado } });
+	},
+	Number(env.FALSO_ATRASO_MS ?? 0),
+);

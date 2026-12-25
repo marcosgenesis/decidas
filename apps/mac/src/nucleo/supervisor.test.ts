@@ -53,8 +53,10 @@ function supervisor(
 			subidas.push(Date.now());
 			return lancar(x);
 		},
-		pingMs: 40,
+		pingMs: 100,
 		pingsPerdidos: 3,
+		// Folgado: Node no CI pode levar centenas de ms pra subir.
+		inicioMs: 10_000,
 		backoffBaseMs: 60,
 		backoffMaxMs: 480,
 		revisaoMs: 100,
@@ -134,8 +136,30 @@ describe("supervisor do worker", () => {
 		expect(s.estado().motivo).toBe("O leitor parou de responder");
 	});
 
+	it("worker lento pra subir não é morto antes do prazo de início", async () => {
+		// Fica pronto em 500 ms; com pings a cada 50 ms, contar ping perdido
+		// durante a subida mataria o worker em 150 ms.
+		const { s, subidas } = supervisor(
+			{ FALSO_ATRASO_MS: "500" },
+			{ pingMs: 50 },
+		);
+		s.iniciar();
+		await ate(() => s.estado().fase === "rodando");
+		expect(subidas).toHaveLength(1);
+	});
+
+	it("worker que nunca dá sinal é morto no fim do prazo de início", async () => {
+		const { s, subidas } = supervisor(
+			{ FALSO_MUDO: "tudo" },
+			{ inicioMs: 300 },
+		);
+		s.iniciar();
+		await ate(() => subidas.length >= 2);
+		expect(s.estado().motivo).toBe("O leitor não respondeu ao abrir");
+	});
+
 	it("pausa chega ao worker e vale pro próximo depois de uma queda", async () => {
-		const { s, subidas } = supervisor({ FALSO_CAI_APOS_MS: "600" });
+		const { s, subidas } = supervisor({ FALSO_CAI_APOS_MS: "1500" });
 		s.iniciar();
 		await ate(() => s.estado().fase === "rodando");
 		s.pausar();

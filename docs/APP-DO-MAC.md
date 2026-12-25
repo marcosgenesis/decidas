@@ -6,7 +6,7 @@ Visão geral do `apps/mac`. A tecnologia está em [ADR 0009](adr/0009-app-do-mac
 
 | Arquivo | Papel |
 |---|---|
-| `src/nucleo/supervisor.ts` | Sobe o worker, pinga a cada 10 s, reinicia com backoff (1 s, 2 s, 4 s… até 5 min) e encerra com SIGTERM (SIGKILL depois de 15 s) |
+| `src/nucleo/supervisor.ts` | Sobe o worker (até 30 s pro primeiro sinal), pinga a cada 10 s, reinicia com backoff (1 s, 2 s, 4 s… até 5 min) e encerra com SIGTERM (SIGKILL depois de 15 s) |
 | `src/nucleo/visao.ts` | O que o menu mostra, tirado só do estado real. Sem sinal do worker há 25 s, não fica verde |
 | `src/nucleo/ligacao.ts` | Ligar este Mac à conta; credencial no cofre |
 | `src/nucleo/backend-falso.ts` | Backend de teste da ligação, com a página do navegador em 127.0.0.1 |

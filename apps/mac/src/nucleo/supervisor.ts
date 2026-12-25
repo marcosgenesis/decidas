@@ -61,6 +61,11 @@ export interface OpcoesSupervisor {
 	pingMs?: number;
 	/** Pings seguidos sem resposta até matar e reiniciar. */
 	pingsPerdidos?: number;
+	/**
+	 * Prazo pro primeiro sinal depois de subir. Separado dos pings: abrir o
+	 * Node e carregar o worker pode levar segundos num Mac ocupado.
+	 */
+	inicioMs?: number;
 	/** Rodando este tempo sem cair, o backoff volta ao começo. */
 	estavelMs?: number;
 	backoffBaseMs?: number;
@@ -105,12 +110,14 @@ export class Supervisor {
 	#timerPing: ReturnType<typeof setInterval> | null = null;
 	#timerVolta: ReturnType<typeof setTimeout> | null = null;
 	#timerKill: ReturnType<typeof setTimeout> | null = null;
+	#timerInicio: ReturnType<typeof setTimeout> | null = null;
 	#esperandoSair: (() => void)[] = [];
 
 	constructor(o: OpcoesSupervisor) {
 		this.#o = {
 			pingMs: 10_000,
 			pingsPerdidos: 3,
+			inicioMs: 30_000,
 			estavelMs: 60_000,
 			backoffBaseMs: 1_000,
 			backoffMaxMs: 300_000,
@@ -226,6 +233,12 @@ export class Supervisor {
 		// Spawn que nem começou (executável sumiu) não emite "exit".
 		p.on("error", (e) => fim(null, null, e.message));
 		this.#timerPing = setInterval(() => this.#vigiar(), this.#o.pingMs);
+		this.#timerInicio = setTimeout(() => {
+			if (p !== this.#p || this.#e.fase !== "iniciando") return;
+			this.#o.registrar("supervisor.nao_abriu_a_tempo", { pid: p.pid });
+			this.#e.motivo = "O leitor não respondeu ao abrir";
+			p.kill("SIGKILL");
+		}, this.#o.inicioMs);
 	}
 
 	#recebeu(p: ProcessoWorker, m: unknown) {
@@ -235,6 +248,7 @@ export class Supervisor {
 		this.#e.worker = m.estado;
 		this.#e.ultimoSinalEm = this.#o.agora();
 		if (this.#e.fase === "iniciando") {
+			this.#limparInicio();
 			this.#e.motivo = null;
 			this.#fase("rodando");
 			// Pausado no app mas não no worker (mudou enquanto subia): alinha.
@@ -250,9 +264,9 @@ export class Supervisor {
 
 	/** A cada intervalo: conta ping sem resposta e manda outro. */
 	#vigiar() {
-		if (!this.#p || this.#e.fase === "parando") return;
-		if (this.#pingId > this.#pongId || this.#e.fase === "iniciando")
-			this.#perdidos++;
+		// Subindo, quem vigia é o prazo de início, não os pings.
+		if (!this.#p || this.#e.fase !== "rodando") return;
+		if (this.#pingId > this.#pongId) this.#perdidos++;
 		if (this.#perdidos >= this.#o.pingsPerdidos) {
 			this.#o.registrar("supervisor.sem_resposta", { pid: this.#p.pid });
 			this.#e.motivo = "O leitor parou de responder";
@@ -286,6 +300,7 @@ export class Supervisor {
 		this.#p = null;
 		if (this.#timerPing) clearInterval(this.#timerPing);
 		if (this.#timerKill) clearTimeout(this.#timerKill);
+		this.#limparInicio();
 		this.#timerPing = null;
 		this.#timerKill = null;
 		this.#e.worker = null;
@@ -332,6 +347,11 @@ export class Supervisor {
 			this.#e.motivo = fase === "esperando" ? this.#e.motivo : null;
 			void this.#subir();
 		}, ms);
+	}
+
+	#limparInicio() {
+		if (this.#timerInicio) clearTimeout(this.#timerInicio);
+		this.#timerInicio = null;
 	}
 
 	#limparVolta() {
