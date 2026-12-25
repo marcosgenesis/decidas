@@ -41,7 +41,7 @@ O app nunca usa o Node do sistema. Um app aberto pelo Finder não herda o PATH d
 ## Consequências
 
 - `apps/mac` entra no monorepo com Electron e esbuild. O worker é empacotado num arquivo só, junto com o `.node` do keyring, sem `node_modules` do pnpm dentro do app.
-- O `.dmg` local sai sem assinatura (`scripts/build-dmg.sh`). Assinatura, notarização e atualização ficam desligadas por variável de ambiente até haver conta Apple Developer.
+- O `.dmg` local sai sem assinatura (`scripts/build-dmg.sh`). Assinatura, notarização e atualização ficam desligadas por variável de ambiente. A conta Apple Developer existe; assinar e notarizar são a próxima etapa, assim que o certificado Developer ID Application estiver neste Mac.
 - Nunca dois workers lendo ao mesmo tempo: o worker pega uma trava de arquivo ao subir, e o app recusa iniciar o seu enquanto o do launchd (`com.decidas.worker`) estiver carregado. Desligar o do launchd fica em `docs/MIGRAR-DO-LAUNCHD.md` e só acontece com a confirmação do usuário.
 - A IA continua pelo `claude` instalado pelo usuário (ADR 0004). O app só confere se ele existe e se está logado (`claude auth status`, exit 0 = logado). Nunca lê nem guarda credencial do Claude, e o login é sempre pelo fluxo da Anthropic. O Triador segue trocável.
 - A ligação à conta usa uma credencial por Mac no Keychain. Enquanto o backend multiusuário não é decidido, o app fala com um backend falso e o endpoint real fica marcado como TODO.

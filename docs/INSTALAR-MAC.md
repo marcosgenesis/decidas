@@ -1,4 +1,4 @@
-# App do Mac: gerar, testar e (no futuro) assinar
+# App do Mac: gerar, testar e assinar
 
 O app do Decidas mora na barra de menus, sem ícone no Dock, e leva o worker dentro dele, rodando num Node 26 próprio. Ele não usa o Node do sistema. A escolha da tecnologia está em [ADR 0009](adr/0009-app-do-mac-em-electron.md).
 
@@ -74,27 +74,54 @@ Pra salvar as telas em PNG (como as do PR), acrescente `DECIDAS_MAC_CAPTURAS=/um
 | Preferências (pausa) | `~/Library/Application Support/Decidas/preferencias.json` |
 | Credencial do Mac | Keychain, serviço `decidas-mac`. Com o backend falso, fica só na memória |
 
-## Assinar e notarizar (futuro)
+## Assinar e## Assinar e notarizar
 
-Precisa de uma conta Apple Developer. **Nunca cole senha ou chave em chat, issue ou commit.** Tudo fica no Keychain deste Mac.
+A conta Apple Developer existe; o que falta neste Mac é o certificado. Pra quem baixa, um app sem assinatura aparece como "não verificado" e o macOS bloqueia. **Nunca cole senha, chave ou Team ID em chat, issue, commit ou log.** Nome e Team ID entram só por variável de ambiente; a credencial da notarização fica no Keychain deste Mac.
 
-1. Instale o certificado **Developer ID Application** no Keychain. Confira o nome com `security find-identity -v -p codesigning`.
-2. Guarde a credencial do notarytool uma vez, no Terminal, com o assistente interativo:
+### 1. Criar o certificado Developer ID Application (uma vez)
+
+Só o **Account Holder** da conta consegue criar esse tipo de certificado.
+
+1. Abra o **Xcode › Ajustes › Contas** e entre com o Apple ID da conta de desenvolvedor.
+2. Escolha o time e toque **Gerenciar Certificados…**.
+3. No **+**, escolha **Developer ID Application**. O Xcode cria a chave privada no Keychain e baixa o certificado.
+4. Confira no Terminal:
 
    ```bash
-   xcrun notarytool store-credentials decidas
+   security find-identity -v -p codesigning
    ```
 
-3. Gere:
+   Tem que aparecer `Developer ID Application: <nome> (<TEAM ID>)`.
 
-   ```bash
-   DECIDAS_MAC_ASSINATURA="Developer ID Application: Seu Nome (TIME123)" \
-   DECIDAS_MAC_NOTARIZAR=1 \
-   sh scripts/build-dmg.sh
-   ```
+Sem o Xcode: em developer.apple.com, vá em **Certificates › +** e escolha **Developer ID Application**. Ele pede um CSR, que você gera no **Acesso às Chaves › Assistente de Certificado › Solicitar um Certificado de uma Autoridade**. Baixe o `.cer` e abra pra instalar.
 
-O app é assinado com runtime endurecido e os entitlements de `apps/mac/recursos/entitlements.plist`, que o V8 precisa pra rodar o JIT. O Node embutido e o `.node` do Keychain também são assinados. Depois, o `.dmg` é notarizado e grampeado (`stapler`).
+### 2. Guardar a credencial da notarização (uma vez)
 
-### Atualização automática (futuro)
+Crie uma senha de app em appleid.apple.com (**Iniciar Sessão e Segurança › Senhas de App**). Depois, no Terminal, rode o assistente, que pede o Apple ID, o Team ID e a senha e guarda tudo no Keychain:
+
+```bash
+xcrun notarytool store-credentials decidas
+```
+
+A alternativa é uma chave de API do App Store Connect (`--key`, `--key-id`, `--issuer`). Nada disso vai pro repositório.
+
+### 3. Gerar assinado e notarizado
+
+```bash
+DECIDAS_MAC_ASSINATURA="Developer ID Application: <nome> (<TEAM ID>)" \
+DECIDAS_MAC_NOTARIZAR=1 \
+sh scripts/build-dmg.sh
+```
+
+Pra conferir depois:
+
+```bash
+spctl -a -vvv -t install apps/mac/out/Decidas-*.dmg   # "accepted, source=Notarized Developer ID"
+xcrun stapler validate apps/mac/out/Decidas-*.dmg
+```
+
+nado com runtime endurecido e os entitlements de `apps/mac/recursos/entitlements.plist`, que o V8 precisa pra rodar o JIT. O Node embutido e o `.node` do Keychain também são assinados. Depois, o `.dmg` é notarizado e grampeado (`stapler`).
+
+### Atualização automática (próxima etapa)
 
 Fica desligada por padrão. Com `DECIDAS_MAC_ATUALIZACAO=1`, o build grava `DECIDAS_MAC_ATUALIZACAO_URL` no app, que passa a consultar o feed do Squirrel.Mac a cada 6 h. Só funciona com o app assinado, e o script recusa sem assinatura. O que falta: escolher onde publicar (GitHub Releases é o caminho natural, o repo é público) e o formato do feed.

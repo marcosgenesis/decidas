@@ -76,4 +76,5 @@ A interface do lado do app já existe (`BackendDeLigacao` em `ligacao.ts`). Troc
 
 - **Backend**: como o app fala com a nuvem (esperando a entrevista sobre o backend distribuído).
 - **Custo de IA**: o app usa o `claude` do próprio usuário, com a assinatura dele, sem modificar o binário e sem tocar em credencial. A [política da Anthropic](https://code.claude.com/docs/en/legal-and-compliance) não permite que terceiros ofereçam login claude.ai nem intermediem uso, mas não impede o usuário de entrar no Claude Code oficial com a própria assinatura. Pra um produto distribuído, vale confirmar com a Anthropic. O Triador continua trocável (`packages/core/src/triagem`) por API key do usuário ou de um provedor.
-- **Atualização automática**: onde publicar e como assinar (precisa de Apple Developer).
+- **Assinatura e notarização**: a conta Apple Developer existe. Falta o certificado Developer ID Application neste Mac (passo a passo em [INSTALAR-MAC.md](INSTALAR-MAC.md#assinar-e-notarizar)). O script já assina e notariza quando as variáveis estão definidas.
+- **Atualização automática**: onde publicar (GitHub Releases é o natural) e o formato do feed. Depende do app assinado.
