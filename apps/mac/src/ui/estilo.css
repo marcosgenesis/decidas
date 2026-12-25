@@ -1,0 +1,169 @@
+/* Tokens e peças do design app-do-mac. */
+:root {
+	--ink: #171717;
+	--sub: #5c5c5c;
+	--line: #ebebeb;
+	--weak: #f7f7f7;
+	--pri: #f42902;
+	--verde: #1fc16b;
+	--cinza: #a3a3a3;
+	--laranja: #fa7319;
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	margin: 0;
+}
+body {
+	font:
+		400 14px / 20px Inter,
+		system-ui,
+		sans-serif;
+	letter-spacing: -0.084px;
+	color: var(--ink);
+	-webkit-font-smoothing: antialiased;
+	user-select: none;
+	cursor: default;
+}
+p,
+h1 {
+	margin: 0;
+}
+h1 {
+	font-size: 24px;
+	line-height: 32px;
+	font-weight: 500;
+	letter-spacing: 0;
+}
+.m {
+	font-weight: 500;
+}
+.sub {
+	color: var(--sub);
+}
+.xs {
+	font-size: 12px;
+	line-height: 16px;
+	letter-spacing: 0;
+}
+.row {
+	display: flex;
+	align-items: center;
+}
+.col {
+	display: flex;
+	flex-direction: column;
+}
+.mascote {
+	flex: none;
+}
+.gap6 {
+	gap: 6px;
+}
+.g {
+	flex: 1;
+	min-width: 0;
+}
+button {
+	font: inherit;
+	letter-spacing: inherit;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+button:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.b {
+	height: 40px;
+	padding: 0 14px;
+	border-radius: 10px;
+	font-weight: 500;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	transition: background 0.2s;
+}
+.pri {
+	background: var(--pri);
+	color: #fff;
+}
+.pri:hover:not(:disabled) {
+	background: #d42a09;
+}
+.it {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	text-align: left;
+	padding: 8px;
+	border-radius: 8px;
+	min-height: 36px;
+}
+.it:hover:not(:disabled) {
+	background: var(--weak);
+}
+.it svg {
+	color: var(--sub);
+}
+hr {
+	border: 0;
+	height: 1px;
+	background: var(--line);
+	margin: 6px 8px;
+}
+.sw {
+	width: 32px;
+	height: 20px;
+	border-radius: 10px;
+	padding: 2px;
+	background: #d1d1d1;
+	transition: background 0.2s;
+	flex: none;
+}
+.sw::after {
+	content: "";
+	display: block;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #fff;
+	transition: transform 0.2s;
+}
+[aria-checked="true"] .sw {
+	background: var(--pri);
+}
+[aria-checked="true"] .sw::after {
+	transform: translateX(12px);
+}
+.ponto {
+	display: block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex: none;
+}
+.mono {
+	font:
+		500 14px / 20px ui-monospace,
+		Menlo,
+		monospace;
+	color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+	.b,
+	.sw,
+	.sw::after {
+		transition: none;
+	}
+}

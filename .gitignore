@@ -13,3 +13,5 @@ dist
 .DS_Store
 .milagre
 apps/web/cloudflare/hyperdrive-id
+apps/mac/out
+apps/mac/.cache

@@ -20,6 +20,8 @@
 		"./slack": "./src/slack/index.ts",
 		"./milagre": "./src/milagre/index.ts",
 		"./segredos": "./src/segredos.ts",
+		"./mac": "./src/mac.ts",
+		"./trava": "./src/trava.ts",
 		"./slack/conta": "./src/slack/conta.ts"
 	},
 	"scripts": {
