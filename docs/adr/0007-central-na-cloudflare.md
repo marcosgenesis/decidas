@@ -11,3 +11,5 @@ Consequências:
 - Na Cloudflare o relógio é UTC. "Hoje", "9h" e "sexta" seguem o fuso do usuário em `packages/core/src/fuso.ts`.
 - Push na `main` publica sozinho pelo GitHub Actions, depois dos testes. A chave da Cloudflare fica no ambiente `producao`, que só a `main` usa; as do login e a senha do banco não passam pelo GitHub. `pnpm publicar` faz o mesmo à mão, e é ele que atualiza as chaves do login.
 - A publicação não roda migrations nem atualiza o Mac: mudança no banco vai antes do push, e o worker continua no `pnpm instalar`.
+
+> Para vários usuários, qualificado pelo ADR 0010 e pelo [PLANO-BACKEND](../PLANO-BACKEND.md).

@@ -1,6 +1,6 @@
 # Decidas
 
-Central pessoal (single-user) que reúne, de várias fontes de mensagens e trabalho, tudo que exige uma ação do usuário, já com opções prontas pra resolver com um toque. Existe porque o usuário tem TDAH e esquece pedidos espalhados em vários canais.
+Central pessoal que reúne, de várias fontes de mensagens e trabalho, tudo que exige uma ação do usuário, já com opções prontas pra resolver com um toque. Existe porque o usuário tem TDAH e esquece pedidos espalhados em vários canais.
 
 ## Language
 
@@ -110,3 +110,33 @@ _Avoid_: Debug, auditoria, Registro
 **Registro**:
 O histórico escrito automaticamente no Obsidian, por Pessoa e por dia, do que o usuário decidiu, entregou ou prometeu ao resolver Pendências. O usuário não mantém nem organiza o Registro.
 _Avoid_: Segundo cérebro, notas, diário, log
+
+### Conta e dispositivos
+
+**Usuário**:
+A pessoa dona de uma Central, com seus dados separados dos de todas as outras. Entra só por Convite.
+_Avoid_: Cliente, conta, tenant
+
+**Convite**:
+Código de uso único que o dono do Quite gera para uma pessoa entrar no beta.
+_Avoid_: Cadastro, invite, link mágico
+
+**Dispositivo**:
+Um Mac pareado a um Usuário, com chave própria que a Central pode revogar. Cada Usuário tem no máximo três.
+_Avoid_: Cliente, máquina, instalação
+
+**Frase de recuperação**:
+As 12 palavras que só o Usuário guarda e que refazem a chave que cifra seu conteúdo. Sem ela, perder o Mac é perder o histórico.
+_Avoid_: Senha, seed, backup da chave
+
+**Conteúdo cifrado**:
+Tudo que identifica uma Pendência (título, trecho, remetente, prazo, rascunhos) fica cifrado e os servidores não leem; só status, versão, Fonte e horários ficam em claro.
+_Avoid_: Criptografia, dados protegidos
+
+**Lote**:
+O que um Dispositivo grava de uma só vez: mensagens lidas e o novo ponto de leitura, tudo ou nada, identificado para não gravar duas vezes.
+_Avoid_: Sync, batch, upload
+
+**Beta fechado**:
+Fase com 5 a 10 Usuários convidados, sem cobrança, com Telegram, Slack, Linear e Gmail em modo Teste.
+_Avoid_: Piloto, MVP, versão de teste
