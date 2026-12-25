@@ -18,7 +18,7 @@ Sai em `apps/mac/out/Decidas-<versão>-<arch>.dmg`, **sem assinatura**, só pra 
 2. baixa o Node 26 oficial de nodejs.org e confere o SHA-256;
 3. monta o app (`apps/mac/construir.ts` e `empacotar.ts`) e o `.dmg` com `hdiutil`.
 
-Medido na 0.1 (arm64): app com **398 MB** e `.dmg` com **158 MB**.
+Medido na 0.1 (arm64): app com **398 MB**; `.dmg` com **158 MB** sem assinatura e **173 MB** assinado.
 
 | Variável | Padrão | Pra quê |
 |---|---|---|

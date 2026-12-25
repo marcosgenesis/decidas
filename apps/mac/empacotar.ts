@@ -1,5 +1,6 @@
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	readFileSync,
 	rmSync,
@@ -58,6 +59,9 @@ cpSync(join(aqui, "dist"), join(palco, "app", "dist"), { recursive: true });
 // Resources/node/node: o Node do worker, fora do PATH e do Node do sistema.
 mkdirSync(join(palco, "node"), { recursive: true });
 cpSync(nodeBin, join(palco, "node", "node"));
+// A licença do Node vai junto, antes de assinar (depois quebraria o selo).
+const licenca = join(dirname(nodeBin), "..", "LICENSE");
+if (existsSync(licenca)) cpSync(licenca, join(palco, "node", "LICENSE"));
 
 const [app] = await packager({
 	dir: join(palco, "app"),

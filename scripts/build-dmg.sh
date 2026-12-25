@@ -6,7 +6,8 @@
 # Variáveis (todas opcionais):
 #   DECIDAS_MAC_ARCH=arm64|x64           arquitetura (padrão: a deste Mac)
 #   DECIDAS_MAC_NODE_VERSAO=v26.15.1     Node que vai dentro do app (roda o worker)
-#   DECIDAS_MAC_ASSINATURA="Developer ID Application: Nome (TIME)"   vazio = sem assinatura
+#   DECIDAS_MAC_ASSINATURA=<identidade>  nome "Developer ID Application: …" ou o hash
+#                                        de `security find-identity -v -p codesigning`; vazio = sem assinatura
 #   DECIDAS_MAC_NOTARIZAR=1              notariza o app e o .dmg (exige assinatura)
 #   DECIDAS_MAC_NOTARIZAR_PERFIL=decidas perfil salvo com `xcrun notarytool store-credentials`
 #   DECIDAS_MAC_ATUALIZACAO=1            liga a atualização automática (exige assinatura)
@@ -75,13 +76,14 @@ mkdir -p "$SAIDA"
 APP_DIR="$(DECIDAS_MAC_NODE_BIN="$NODE_BIN" DECIDAS_MAC_ARCH="$ARCH" DECIDAS_MAC_SAIDA="$SAIDA" node empacotar.ts | tail -1)"
 APP="$APP_DIR"
 [ -d "$APP" ] || falha "o empacotador não gerou $APP"
-cp "$CACHE/$NOME_NODE/LICENSE" "$APP/Contents/Resources/node/LICENSE"
 
 if [ -z "$ASSINATURA" ]; then
 	# Sem Developer ID: assinatura ad hoc, que o Apple Silicon exige pra abrir.
 	codesign --force --deep --sign - "$APP" 2>/dev/null
 	echo "  sem assinatura Developer ID (só pra testar neste Mac)"
 fi
+# Nada pode mudar dentro do app depois de assinado.
+codesign --verify --deep --strict "$APP" || falha "assinatura do app não confere"
 
 echo "→ .dmg"
 VERSAO="$(node -p "require('./package.json').version")"
@@ -94,7 +96,7 @@ hdiutil create -quiet -volname "Decidas" -srcfolder "$PALCO" -ov -format ULFO "$
 rm -rf "$PALCO"
 
 if [ -n "$ASSINATURA" ]; then
-	codesign --force --sign "$ASSINATURA" "$DMG"
+	codesign --force --timestamp --sign "$ASSINATURA" "$DMG"
 fi
 if [ "$NOTARIZAR" = "1" ]; then
 	echo "→ notarização do .dmg"
