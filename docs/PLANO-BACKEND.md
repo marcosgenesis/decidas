@@ -2,6 +2,8 @@
 
 Data: 25/12/2026. Estado: **decisões da entrevista; nenhum código, banco ou segredo foi alterado.** Decisões em [ADR 0010](adr/0010-api-separada-na-cloudflare.md) a [0016](adr/0016-operacao-privacidade-e-beta.md). O ADR 0009 está reservado ao [PR #4](https://github.com/marcosgenesis/decidas/pull/4) (Frente 1, fechado) e não foi reutilizado.
 
+Decomposição para execução: [mapa de oito PRs, dependências e trabalho em paralelo](MAPA-PRS-BACKEND.md), com critérios de aceite e bloqueios de liberação. As decisões abaixo permanecem vigentes.
+
 ## Decisões confirmadas
 
 | # | Tema | Decisão | ADR |
