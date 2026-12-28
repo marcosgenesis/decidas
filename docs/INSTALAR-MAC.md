@@ -18,7 +18,7 @@ Sai em `apps/mac/out/Decidas-<versão>-<arch>.dmg`, **sem assinatura**, só pra 
 2. baixa o Node 26 oficial de nodejs.org e confere o SHA-256;
 3. monta o app (`apps/mac/construir.ts` e `empacotar.ts`) e o `.dmg` com `hdiutil`.
 
-Medido na 0.1 (arm64): app com **398 MB**; `.dmg` com **158 MB** sem assinatura e **173 MB** assinado.
+Medido na 0.1 (arm64): app com **398 MB**; `.dmg` com **158 MB** sem assinatura e **157 MB** assinado e notarizado.
 
 | Variável | Padrão | Pra quê |
 |---|---|---|
@@ -34,7 +34,7 @@ Medido na 0.1 (arm64): app com **398 MB**; `.dmg` com **158 MB** sem assinatura 
 ## Testar o .dmg
 
 1. Abra o `.dmg` e arraste o Decidas pra Aplicativos.
-2. Na primeira vez, o macOS barra apps sem assinatura. Abra com o botão direito em **Abrir**, ou em **Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim**.
+2. O `.dmg` notarizado abre direto. O sem assinatura é barrado na primeira vez: Abra com o botão direito em **Abrir**, ou em **Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim**.
 3. Abre a janela **"Posso ler deste Mac?"** com o código de conferência. **Continuar no navegador** abre a página do backend falso, que mostra o mesmo código. Compare e toque **Ligar este Mac**.
 4. O ícone aparece na barra. Clique nele pra ver o menu.
 
@@ -74,9 +74,9 @@ Pra salvar as telas em PNG (como as do PR), acrescente `DECIDAS_MAC_CAPTURAS=/um
 | Preferências (pausa) | `~/Library/Application Support/Decidas/preferencias.json` |
 | Credencial do Mac | Keychain, serviço `decidas-mac`. Com o backend falso, fica só na memória |
 
-## Assinar e## Assinar e notarizar
+## Assinar e notarizar
 
-A conta Apple Developer existe; o que falta neste Mac é o certificado. Pra quem baixa, um app sem assinatura aparece como "não verificado" e o macOS bloqueia. **Nunca cole senha, chave ou Team ID em chat, issue, commit ou log.** Nome e Team ID entram só por variável de ambiente; a credencial da notarização fica no Keychain deste Mac.
+Feito na 0.1: o `.dmg` assinado com Developer ID foi aceito pela notarização da Apple, com o ticket grampeado, e o Gatekeeper aceita o app copiado dele com quarentena (`source=Notarized Developer ID`). Pra quem baixa, um app sem assinatura aparece como "não verificado" e o macOS bloqueia. **Nunca cole senha, chave ou Team ID em chat, issue, commit ou log.** Nome e Team ID entram só por variável de ambiente; a credencial da notarização fica no Keychain deste Mac.
 
 ### 1. Criar o certificado Developer ID Application (uma vez)
 
@@ -103,7 +103,15 @@ Crie uma senha de app em appleid.apple.com (**Iniciar Sessão e Segurança › S
 xcrun notarytool store-credentials decidas
 ```
 
-A alternativa é uma chave de API do App Store Connect (`--key`, `--key-id`, `--issuer`). Nada disso vai pro repositório.
+A alternativa, que foi a usada, é uma chave de API do App Store Connect (**Usuários e Acesso › Integrações › Chaves**). Dá pra revogar sem mexer no Apple ID:
+
+```bash
+xcrun notarytool store-credentials decidas --key AuthKey_XXXX.p8 --key-id <Key ID> --issuer <Issuer ID>
+```
+
+O `.p8` precisa manter as quebras de linha, senão o `notarytool` responde `invalidPEMDocument`. Nada disso vai pro repositório.
+
+Rodando de dentro de um sandbox (um agente, por exemplo), o `notarytool` não enxerga o Keychain e diz `No Keychain password item found for profile`, mesmo com o perfil salvo. Rode o build fora do sandbox.
 
 ### 3. Gerar assinado e notarizado
 
@@ -120,7 +128,7 @@ spctl -a -vvv -t install apps/mac/out/Decidas-*.dmg   # "accepted, source=Notari
 xcrun stapler validate apps/mac/out/Decidas-*.dmg
 ```
 
-nado com runtime endurecido e os entitlements de `apps/mac/recursos/entitlements.plist`, que o V8 precisa pra rodar o JIT. O Node embutido e o `.node` do Keychain também são assinados. Depois, o `.dmg` é notarizado e grampeado (`stapler`).
+O app é assinado com runtime endurecido e os entitlements de `apps/mac/recursos/entitlements.plist`, que o V8 precisa pra rodar o JIT. O Node embutido e o `.node` do Keychain também são assinados. Depois, o `.dmg` é notarizado e grampeado (`stapler`).
 
 ### Atualização automática (próxima etapa)
 
