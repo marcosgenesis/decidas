@@ -1,0 +1,27 @@
+html,
+body {
+	background: transparent;
+	overflow: hidden;
+}
+.pop {
+	width: 320px;
+	background: #fff;
+	border-radius: 14px;
+	box-shadow: 0 0 0 1px #0000001a;
+	padding: 8px;
+}
+.topo {
+	gap: 12px;
+	padding: 8px;
+}
+.principal {
+	width: calc(100% - 16px);
+	margin: 8px;
+}
+.conta {
+	padding: 6px 8px;
+	gap: 8px;
+}
+.conta .nome {
+	color: var(--ink);
+}

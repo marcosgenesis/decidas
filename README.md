@@ -87,6 +87,16 @@ O Slack se conecta pela própria Central, em **Conectores › Adicionar workspac
 
 Pra ler o Linear e abrir um agente a partir de uma pendência, conecte o Linear no [Milagre](https://milagre.dev) e ligue **Conectores › Usar o Milagre**. O app precisa estar aberto no Mac.
 
+### App do Mac (em construção)
+
+Um app de barra de menus que leva o worker dentro, sem Terminal nem Node instalado. Ainda usa um backend de teste pra ligar à conta; o passo a passo está em [`docs/INSTALAR-MAC.md`](docs/INSTALAR-MAC.md) e o que falta em [`docs/APP-DO-MAC.md`](docs/APP-DO-MAC.md).
+
+```bash
+sh scripts/build-dmg.sh   # apps/mac/out/Decidas-<versão>-<arch>.dmg, sem assinatura
+```
+
+<img src="docs/imagens/mac/05-menu-lendo.png" alt="Menu do Decidas na barra, lendo" width="320">
+
 ### 5. Abrir do celular (opcional)
 
 Publica a Central na Cloudflare; a leitura e o envio continuam no Mac. Precisa de um domínio seu na Cloudflare, em `DECIDAS_DOMINIO`, e de `https://seu-dominio/auth/callback` nas URLs de retorno do Supabase:
@@ -104,6 +114,7 @@ Pra publicar sozinho a cada push na `main`, crie no GitHub a variável `DECIDAS_
 |---|---|
 | `apps/web` | A Central (TanStack Start) |
 | `apps/worker` | Lê as fontes, faz a triagem, envia respostas e cuida do bot |
+| `apps/mac` | App da barra de menus que supervisiona o worker (Electron) |
 | `packages/core` | Banco, regras e prompts |
 
 O vocabulário está em [`CONTEXT.md`](CONTEXT.md), as decisões em [`docs/adr`](docs/adr) e o plano em [`docs/PLANO.md`](docs/PLANO.md).

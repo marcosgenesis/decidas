@@ -1,0 +1,29 @@
+{
+	"name": "@decidas/mac",
+	"productName": "Decidas",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "App do Decidas na barra de menus do Mac",
+	"main": "dist/principal.cjs",
+	"scripts": {
+		"construir": "node construir.ts",
+		"preparar": "node node_modules/electron/install.js",
+		"dev": "node construir.ts && electron .",
+		"dev:falso": "node construir.ts && DECIDAS_MAC_WORKER=falso electron .",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@decidas/core": "workspace:*",
+		"@napi-rs/keyring": "^2.1.3"
+	},
+	"devDependencies": {
+		"@decidas/worker": "workspace:*",
+		"@electron/packager": "^20.3.1",
+		"@hugeicons/core-free-icons": "^4.5.0",
+		"@types/node": "^22.20.8",
+		"electron": "45.8.2",
+		"esbuild": "^0.28.2",
+		"typescript": "^6.0.3"
+	}
+}

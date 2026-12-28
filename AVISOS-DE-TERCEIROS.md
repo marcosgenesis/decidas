@@ -53,3 +53,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+O app do Mac (`apps/mac`) é feito com [Electron](https://www.electronjs.org) (MIT) e leva dentro do `.dmg` o binário oficial do [Node.js](https://nodejs.org) (MIT e outras licenças, em `Decidas.app/Contents/Resources/node/LICENSE`). As licenças do Electron e do Chromium vão junto no app (`LICENSE` e `LICENSES.chromium.html`). Os ícones do menu vêm do [Hugeicons](https://hugeicons.com) (pacote gratuito), como na Central.
